@@ -55,8 +55,8 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
 
     private suspend fun fetchVideos(endpoint: String, page: Int): MangasPage = withContext(Dispatchers.IO) {
         val start = (page - 1) * PAGE_SIZE
-        val url = "$baseUrl$endpoint&start=$start&count=$PAGE_SIZE"
-        val root = JSONObject(executeText(url))
+        val apiUrl = "$baseUrl$endpoint&start=$start&count=$PAGE_SIZE"
+        val root = JSONObject(executeText(apiUrl))
         val total = root.optInt("total", 0)
         val data = root.optJSONArray("data")
 

@@ -59,11 +59,11 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
 
     private suspend fun searchArchive(query: String, sort: String, page: Int): MangasPage =
         withContext(Dispatchers.IO) {
-            val url = "$baseUrl/advancedsearch.php?q=${URLEncoder.encode(query, "UTF-8")}" +
+            val searchUrl = "$baseUrl/advancedsearch.php?q=${URLEncoder.encode(query, "UTF-8")}" +
                 "&fl[]=identifier&fl[]=title&fl[]=description&fl[]=creator" +
                 "&sort[]=${URLEncoder.encode(sort, "UTF-8")}" +
                 "&rows=$PAGE_SIZE&page=$page&output=json"
-            val root = JSONObject(executeText(url)).optJSONObject("response")
+            val root = JSONObject(executeText(searchUrl)).optJSONObject("response")
             val docs = root?.optJSONArray("docs")
             val numFound = root?.optInt("numFound", 0) ?: 0
 
