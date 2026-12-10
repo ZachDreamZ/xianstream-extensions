@@ -120,12 +120,12 @@ jobs:
           for apk in apk/*.apk; do
             echo "Verifying DEX classloader hygiene for $apk..."
             python3 - "$apk" << 'PYEOF'
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as zf:
-    dex_size = zf.getinfo("classes.dex").file_size
-    print(f"  classes.dex = {dex_size} bytes")
-    assert dex_size < 250_000, f"ERROR: {sys.argv[1]} classes.dex is {dex_size} bytes (kotlin-stdlib likely bundled!)"
-PYEOF
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as zf:
+              dex_size = zf.getinfo("classes.dex").file_size
+              print(f"  classes.dex = {dex_size} bytes")
+              assert dex_size < 250_000, f"ERROR: {sys.argv[1]} classes.dex is {dex_size} bytes (kotlin-stdlib likely bundled!)"
+          PYEOF
             if "$DEXDUMP" -f "$apk" | grep -q "Class descriptor  : 'Lkotlin/coroutines/Continuation;'"; then
               echo "ERROR: $apk defines kotlin.coroutines.Continuation (would cause LinkageError under DelegateLastPathClassLoader)!"
               exit 1
