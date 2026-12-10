@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Required by XianStream ExtensionLoader (isolates from Mihon/Tachiyomi manga extensions) -->
+    <uses-feature android:name="xianstream.extension" />
+
+    <application
+        android:allowBackup="false"
+        android:label="XianStream: Open Donghua Feed">
+        <meta-data
+            android:name="xianstream.name"
+            android:value="Open Donghua Feed" />
+        <meta-data
+            android:name="xianstream.extension.class"
+            android:value=".OpenDonghuaFeedSource" />
+        <meta-data
+            android:name="xianstream.extensionLib"
+            android:value="2.0" />
+        <meta-data
+            android:name="xianstream.contentWarning"
+            android:value="0" />
+    </application>
+</manifest>
