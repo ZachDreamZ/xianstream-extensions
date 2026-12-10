@@ -44,7 +44,7 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
 <img src="assets/divider-jade.svg" alt="" width="100%" />
 <br />
 
-## 🧩 Extension Catalog (`v2.0.1` — 8 Plugins)
+## 🧩 Extension Catalog (`v2.0.2` — 8 Plugins)
 
 <table>
   <thead>
@@ -59,49 +59,49 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.youtubedonghua.png" width="52" height="52" alt="Official YouTube Donghua" /></td>
       <td><strong>Official YouTube Donghua</strong><br /><sub>7 Verified Official Channels</sub></td>
-      <td><code>app.xianstream.extension.all.youtubedonghua</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.youtubedonghua</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.2" /></td>
       <td>Pre-loaded with <strong>Made By Bilibili</strong>, <strong>Tencent Video Animation</strong>, <strong>YOUKU English Animation</strong>, <strong>iQIYI Animation</strong>, <strong>Muse Asia</strong>, <strong>Muse Philippines</strong>, and <strong>Ani-One Asia</strong> Atom feeds + custom channels &amp; Piped resolver.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.rssvideofeed.png" width="52" height="52" alt="RSS & JSON Video Feeds" /></td>
       <td><strong>RSS &amp; JSON Video Feeds</strong><br /><sub>MRSS · Atom · JSON Feed v1.1</sub></td>
-      <td><code>app.xianstream.extension.all.rssvideofeed</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.rssvideofeed</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.2" /></td>
       <td>Universal video feed reader supporting RSS <code>&lt;enclosure&gt;</code>, Media RSS <code>&lt;media:content&gt;</code>, and JSON Feed <code>attachments[]</code> with direct MP4/MKV/HLS playback and VTT/SRT/ASS subtitle tracks.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.jellyfinemby.png" width="52" height="52" alt="Jellyfin & Emby" /></td>
       <td><strong>Jellyfin &amp; Emby</strong><br /><sub>Self-Hosted Media Server</sub></td>
-      <td><code>app.xianstream.extension.all.jellyfinemby</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.jellyfinemby</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.2" /></td>
       <td>Direct lossless streaming (<code>static=true</code>) from your personal Jellyfin/Emby Donghua library with HLS fallback, optional library filtering, and external subtitle loading.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.plexdonghua.png" width="52" height="52" alt="Plex Donghua" /></td>
       <td><strong>Plex Donghua</strong><br /><sub>Self-Hosted Plex Server</sub></td>
-      <td><code>app.xianstream.extension.all.plexdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.plexdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.2" /></td>
       <td>Connects via <code>X-Plex-Token</code>, auto-discovers TV/Donghua sections, and streams original lossless <code>/library/parts/...</code> files with sidecar subtitles.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.webdavnas.png" width="52" height="52" alt="WebDAV & NAS Direct" /></td>
       <td><strong>WebDAV &amp; NAS Direct</strong><br /><sub>Nextcloud · Synology · rclone</sub></td>
-      <td><code>app.xianstream.extension.all.webdavnas</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.webdavnas</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.2" /></td>
       <td>Browses WebDAV series folders via <code>PROPFIND</code>, detects <code>poster.jpg</code>/<code>cover.jpg</code> art, pairs matching <code>.srt</code>/<code>.ass</code>/<code>.vtt</code> subtitles, and streams lossless MP4/MKV/WebM/HLS with HTTP Basic Auth.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.internetarchive.png" width="52" height="52" alt="Internet Archive Animation" /></td>
       <td><strong>Internet Archive Animation</strong><br /><sub>Public Domain &amp; CC Catalog</sub></td>
-      <td><code>app.xianstream.extension.all.internetarchive</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.internetarchive</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.2" /></td>
       <td>Uses <code>archive.org</code>'s official Advanced Search &amp; Metadata JSON APIs to browse and stream public-domain and Creative Commons animation in original MP4/MKV with matched subtitles.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.peertubeanimation.png" width="52" height="52" alt="PeerTube Open Animation" /></td>
       <td><strong>PeerTube Open Animation</strong><br /><sub>Federated Open Video API</sub></td>
-      <td><code>app.xianstream.extension.all.peertubeanimation</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.peertubeanimation</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.2" /></td>
       <td>Connects to any public PeerTube REST API v1 instance to browse independent &amp; CC animation, resolving HLS master playlists, direct MP4 files, and WebVTT captions.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.m3uplaylist.png" width="52" height="52" alt="M3U / M3U8 Playlists" /></td>
       <td><strong>M3U / M3U8 Playlists</strong><br /><sub>Personal &amp; Open Playlists</sub></td>
-      <td><code>app.xianstream.extension.all.m3uplaylist</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td><code>app.xianstream.extension.all.m3uplaylist</code><br /><img src="https://img.shields.io/badge/v2.0.2-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.2" /></td>
       <td>Parses one or more M3U/M3U8 playlists, groups <code>#EXTINF</code> entries by <code>group-title</code> with <code>tvg-logo</code> artwork, and streams HLS/DASH/MP4/MKV entries directly.</td>
     </tr>
   </tbody>

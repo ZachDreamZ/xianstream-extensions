@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
@@ -28,8 +29,9 @@ import java.util.TimeZone
  * Official YouTube Donghua Channels extension for XianStream (libVersion 2.0).
  *
  * Reads public YouTube Atom XML feeds (`https://www.youtube.com/feeds/videos.xml?channel_id=...`)
- * from official animation publisher channels and resolves playable streams via a configurable
- * Piped-compatible JSON API endpoint.
+ * from 7 verified official animation publisher channels and resolves playable streams
+ * dynamically across live Invidious v1 API instances (auto-discovered via api.invidious.io)
+ * or a user-configured Piped/Invidious endpoint.
  */
 class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
 
@@ -63,12 +65,11 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
             if (parts.size == 2) ChannelSpec(parts[0].trim(), parts[1].trim()) else null
         }.toList()
 
-    private fun pipedApiBase(): String =
-        prefs.getString(PREF_PIPED_API, DEFAULT_PIPED_API)
+    private fun customResolverBase(): String =
+        prefs.getString(PREF_RESOLVER_API, "")
             .orEmpty()
             .trim()
             .trimEnd('/')
-            .ifBlank { DEFAULT_PIPED_API }
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
         val list = configuredChannels().map { ch ->
@@ -151,75 +152,163 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
 
     override suspend fun getVideoList(chapter: SChapter): List<Video> = withContext(Dispatchers.IO) {
         val videoId = chapter.url.substringAfter("v=").substringBefore("&").trim()
-        val videos = mutableListOf<Video>()
+        val candidates = buildResolverCandidates()
 
+        for (instance in candidates) {
+            val resolved = resolveViaInvidious(instance, videoId)
+                .ifEmpty { resolveViaPiped(instance, videoId) }
+            if (resolved.isNotEmpty()) {
+                return@withContext resolved
+            }
+        }
+
+        val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+        listOf(
+            Video(
+                url = watchUrl,
+                quality = "YouTube Watch URL (Set custom Invidious/Piped URL in Settings)",
+                videoUrl = watchUrl,
+                headers = headers,
+            ),
+        )
+    }
+
+    private fun buildResolverCandidates(): List<String> {
+        val list = LinkedHashSet<String>()
+        val custom = customResolverBase()
+        if (custom.isNotBlank()) list.add(custom)
+
+        // Auto-discover healthy API-enabled Invidious instances
         runCatching {
-            val apiUrl = "${pipedApiBase()}/streams/$videoId"
-            val payload = executeText(apiUrl)
-            val root = JSONObject(payload)
-
-            val subtitles = mutableListOf<SubtitleTrack>()
-            val subArr = root.optJSONArray("subtitles")
-            if (subArr != null) {
-                for (i in 0 until subArr.length()) {
-                    val sub = subArr.optJSONObject(i) ?: continue
-                    val subUrl = sub.optString("url")
-                    val subLang = sub.optString("name", sub.optString("code", "CC"))
-                    if (subUrl.isNotBlank()) {
-                        subtitles.add(SubtitleTrack(url = subUrl, lang = subLang))
-                    }
-                }
-            }
-
-            val hls = root.optString("hls")
-            if (hls.isNotBlank()) {
-                videos.add(
-                    Video(
-                        url = hls,
-                        quality = "Auto HLS (Lossless Master)",
-                        videoUrl = hls,
-                        headers = headers,
-                        subtitleTracks = subtitles,
-                    ),
-                )
-            }
-
-            val streams = root.optJSONArray("videoStreams")
-            if (streams != null) {
-                for (i in 0 until streams.length()) {
-                    val s = streams.optJSONObject(i) ?: continue
-                    val streamUrl = s.optString("url")
-                    val videoOnly = s.optBoolean("videoOnly", true)
-                    val quality = s.optString("quality", "Video")
-                    val format = s.optString("format", "MP4")
-                    if (streamUrl.isNotBlank() && !videoOnly) {
-                        videos.add(
-                            Video(
-                                url = streamUrl,
-                                quality = "$quality ($format)",
-                                videoUrl = streamUrl,
-                                headers = headers,
-                                subtitleTracks = subtitles,
-                            ),
-                        )
-                    }
+            val raw = executeText("https://api.invidious.io/instances.json?sort_by=health")
+            val arr = JSONArray(raw)
+            for (i in 0 until minOf(arr.length(), 10)) {
+                val entry = arr.optJSONArray(i) ?: continue
+                val meta = entry.optJSONObject(1) ?: continue
+                if (meta.optBoolean("api", false)) {
+                    val uri = meta.optString("uri").trimEnd('/')
+                    if (uri.startsWith("https://")) list.add(uri)
                 }
             }
         }
 
-        if (videos.isEmpty()) {
-            val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+        FALLBACK_INVIDIOUS_INSTANCES.forEach { list.add(it) }
+        return list.toList()
+    }
+
+    private fun resolveViaInvidious(instance: String, videoId: String): List<Video> = runCatching {
+        val payload = executeText("$instance/api/v1/videos/$videoId")
+        if (payload.isBlank() || !payload.trimStart().startsWith("{")) return@runCatching emptyList()
+        val root = JSONObject(payload)
+        if (root.has("error")) return@runCatching emptyList()
+
+        val subs = mutableListOf<SubtitleTrack>()
+        val captions = root.optJSONArray("captions")
+        if (captions != null) {
+            for (i in 0 until captions.length()) {
+                val c = captions.optJSONObject(i) ?: continue
+                val relUrl = c.optString("url")
+                val label = c.optString("label", "CC")
+                if (relUrl.isNotBlank()) {
+                    val fullUrl = if (relUrl.startsWith("http")) relUrl else "$instance$relUrl"
+                    subs.add(SubtitleTrack(url = fullUrl, lang = label))
+                }
+            }
+        }
+
+        val videos = mutableListOf<Video>()
+        val hlsUrl = root.optString("hlsUrl")
+        if (hlsUrl.isNotBlank()) {
             videos.add(
                 Video(
-                    url = watchUrl,
-                    quality = "YouTube Watch URL (Configure Piped API for Direct Stream)",
-                    videoUrl = watchUrl,
+                    url = hlsUrl,
+                    quality = "Auto HLS (Invidious)",
+                    videoUrl = hlsUrl,
                     headers = headers,
+                    subtitleTracks = subs,
                 ),
             )
         }
+
+        val formatStreams = root.optJSONArray("formatStreams")
+        if (formatStreams != null) {
+            for (i in formatStreams.length() - 1 downTo 0) {
+                val s = formatStreams.optJSONObject(i) ?: continue
+                val streamUrl = s.optString("url")
+                val quality = s.optString("qualityLabel", s.optString("quality", "MP4"))
+                val container = s.optString("container", "mp4").uppercase()
+                if (streamUrl.isNotBlank()) {
+                    videos.add(
+                        Video(
+                            url = streamUrl,
+                            quality = "$quality ($container)",
+                            videoUrl = streamUrl,
+                            headers = headers,
+                            subtitleTracks = subs,
+                        ),
+                    )
+                }
+            }
+        }
         videos
-    }
+    }.getOrDefault(emptyList())
+
+    private fun resolveViaPiped(instance: String, videoId: String): List<Video> = runCatching {
+        val payload = executeText("$instance/streams/$videoId")
+        if (payload.isBlank() || !payload.trimStart().startsWith("{")) return@runCatching emptyList()
+        val root = JSONObject(payload)
+        if (root.has("error")) return@runCatching emptyList()
+
+        val subs = mutableListOf<SubtitleTrack>()
+        val subArr = root.optJSONArray("subtitles")
+        if (subArr != null) {
+            for (i in 0 until subArr.length()) {
+                val sub = subArr.optJSONObject(i) ?: continue
+                val subUrl = sub.optString("url")
+                val subLang = sub.optString("name", sub.optString("code", "CC"))
+                if (subUrl.isNotBlank()) {
+                    subs.add(SubtitleTrack(url = subUrl, lang = subLang))
+                }
+            }
+        }
+
+        val videos = mutableListOf<Video>()
+        val hls = root.optString("hls")
+        if (hls.isNotBlank()) {
+            videos.add(
+                Video(
+                    url = hls,
+                    quality = "Auto HLS (Piped)",
+                    videoUrl = hls,
+                    headers = headers,
+                    subtitleTracks = subs,
+                ),
+            )
+        }
+
+        val streams = root.optJSONArray("videoStreams")
+        if (streams != null) {
+            for (i in 0 until streams.length()) {
+                val s = streams.optJSONObject(i) ?: continue
+                val streamUrl = s.optString("url")
+                val videoOnly = s.optBoolean("videoOnly", true)
+                val quality = s.optString("quality", "Video")
+                val format = s.optString("format", "MP4")
+                if (streamUrl.isNotBlank() && !videoOnly) {
+                    videos.add(
+                        Video(
+                            url = streamUrl,
+                            quality = "$quality ($format)",
+                            videoUrl = streamUrl,
+                            headers = headers,
+                            subtitleTracks = subs,
+                        ),
+                    )
+                }
+            }
+        }
+        videos
+    }.getOrDefault(emptyList())
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
         val ctx = screen.context
@@ -232,18 +321,17 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         }.also(screen::addPreference)
 
         EditTextPreference(ctx).apply {
-            key = PREF_PIPED_API
-            title = "Piped-Compatible Stream Resolver API"
-            summary = "API base URL used to resolve direct HLS/MP4 streams for playback"
-            setDefaultValue(DEFAULT_PIPED_API)
-            dialogTitle = "Piped API Base URL"
+            key = PREF_RESOLVER_API
+            title = "Custom Invidious / Piped API Base URL (Optional)"
+            summary = "Leave blank to auto-discover healthy public Invidious instances"
+            dialogTitle = "Resolver Base URL (https://...)"
         }.also(screen::addPreference)
     }
 
     private fun executeText(url: String): String {
         val req = Request.Builder().url(url).headers(headers).build()
         return client.newCall(req).execute().use { resp ->
-            resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
         }
     }
 
@@ -323,8 +411,12 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
 
     companion object {
         private const val PREF_CHANNELS = "pref_yt_donghua_channels"
-        private const val PREF_PIPED_API = "pref_yt_piped_api"
-        private const val DEFAULT_PIPED_API = "https://pipedapi.kavin.rocks"
+        private const val PREF_RESOLVER_API = "pref_yt_resolver_api"
+        private val FALLBACK_INVIDIOUS_INSTANCES = listOf(
+            "https://inv.nadeko.net",
+            "https://yewtu.be",
+            "https://inv.thepixora.com",
+        )
         private const val DEFAULT_CHANNELS =
             "Made By Bilibili (Official)|UCQFyMGc6h30NMCd6HCk0ZPA\n" +
                 "Tencent Video Animation (Official)|UCdpiId0eJGnnIvfhpbJIM1w\n" +

@@ -1,10 +1,10 @@
 {
   "name": "XianStream: PeerTube Open Animation",
   "pkg": "app.xianstream.extension.all.peertubeanimation",
-  "apk": "xianstream-all.peertubeanimation-v2.0.1.apk",
+  "apk": "xianstream-all.peertubeanimation-v2.0.2.apk",
   "lang": "all",
-  "code": 1,
-  "version": "2.0.1",
+  "code": 2,
+  "version": "2.0.2",
   "nsfw": 0,
   "sources": [
     {

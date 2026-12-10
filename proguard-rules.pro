@@ -1,3 +1,7 @@
+-dontobfuscate
+-keep class kotlin.coroutines.** { *; }
+-keepattributes RuntimeVisibleAnnotations,Metadata
+
 # Keep XianStream v2.0 extension entrypoints loaded reflectively by ExtensionLoader
 -keep class app.xianstream.extension.** { *; }
 -keepattributes Signature,InnerClasses,EnclosingMethod
