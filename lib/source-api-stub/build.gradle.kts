@@ -22,6 +22,7 @@ android {
 }
 
 dependencies {
+    api("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
     api("com.squareup.okhttp3:okhttp:4.12.0")
     api("androidx.preference:preference-ktx:1.2.1")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")

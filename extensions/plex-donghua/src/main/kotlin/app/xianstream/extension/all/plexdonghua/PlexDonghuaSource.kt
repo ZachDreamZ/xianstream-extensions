@@ -70,7 +70,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
             return@withContext MangasPage(emptyList(), hasNextPage = false)
         }
 
-        val url = buildString {
+        val requestUrl = buildString {
             append("$baseUrl/library/sections/$resolvedSection/all?type=2&sort=")
             append(URLEncoder.encode(sort, "UTF-8"))
             if (!query.isNullOrBlank()) {
@@ -78,7 +78,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
             }
         }
 
-        val container = JSONObject(executePlex(url)).optJSONObject("MediaContainer")
+        val container = JSONObject(executePlex(requestUrl)).optJSONObject("MediaContainer")
         val metadata = container?.optJSONArray("Metadata")
         val shows = mutableListOf<SManga>()
         if (metadata != null) {

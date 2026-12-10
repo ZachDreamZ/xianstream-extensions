@@ -1,10 +1,10 @@
 {
   "name": "XianStream: Internet Archive Animation",
   "pkg": "app.xianstream.extension.all.internetarchive",
-  "apk": "xianstream-all.internetarchive-v2.0.2.apk",
+  "apk": "xianstream-all.internetarchive-v2.0.3.apk",
   "lang": "all",
-  "code": 2,
-  "version": "2.0.2",
+  "code": 3,
+  "version": "2.0.3",
   "nsfw": 0,
   "sources": [
     {
