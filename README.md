@@ -6,7 +6,7 @@
 <br />
 
 [![Build & Verify APKs](https://img.shields.io/github/actions/workflow/status/ZachDreamZ/xianstream-extensions/build-and-publish-extensions.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=5EE6B8&label=APK%20CI&color=0F6B50)](https://github.com/ZachDreamZ/xianstream-extensions/actions)
-[![Extensions](https://img.shields.io/badge/Extensions-11_Plugins-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-extension-catalog-v201)
+[![Extensions](https://img.shields.io/badge/Extensions-13_Plugins-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-extension-catalog-v201)
 [![Extension API](https://img.shields.io/badge/XianStream_API-libVersion_2.0-E8C06A?style=for-the-badge&labelColor=0D1214)](https://github.com/ZachDreamZ/XianStream)
 [![Target SDK](https://img.shields.io/badge/Target_SDK-35_(Android_15)-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-huawei-appgallery--harmonyos-pure-mode-compliance)
 [![APK Signature](https://img.shields.io/badge/APK_Sig-v2_%2B_v3_Verified-E8C06A?style=for-the-badge&labelColor=0D1214)](SECURITY.md)
@@ -16,7 +16,7 @@
 <br />
 
 **Official, Huawei-hardened `libVersion 2.0` video extension repository for [XianStream](https://github.com/ZachDreamZ/XianStream).**  
-*11 lawful plugins · Zero telemetry · Zero dangerous permissions · Completely isolated from legacy Mihon/Tachiyomi manga plugins.*
+*13 lawful plugins · Zero telemetry · Zero dangerous permissions · Completely isolated from legacy Mihon/Tachiyomi manga plugins.*
 
 <br />
 
@@ -44,7 +44,7 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
 <img src="assets/divider-jade.svg" alt="" width="100%" />
 <br />
 
-## 🧩 Extension Catalog (`v2.0.4` — 11 Plugins)
+## 🧩 Extension Catalog (`v2.0.5` — 13 Plugins)
 
 <table>
   <thead>
@@ -121,6 +121,18 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
       <td><strong>MyDonghua</strong><br /><sub>WP REST + Dailymotion HLS</sub></td>
       <td><code>app.xianstream.extension.all.mydonghua</code><br /><img src="https://img.shields.io/badge/v2.0.5-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.5" /></td>
       <td>Latest updates from the <code>/wp-json/wp/v2/anime</code> REST feed, archive &amp; search cards, episode cards, base64 server buttons, and Dailymotion HLS with subtitles.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.anime4i.png" width="52" height="52" alt="Anime4i" /></td>
+      <td><strong>Anime4i</strong><br /><sub>animestream catalogue · Dailymotion HLS</sub></td>
+      <td><code>app.xianstream.extension.all.anime4i</code><br /><img src="https://img.shields.io/badge/v2.0.5-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.5" /></td>
+      <td>Series archive, latest updates, and search with the hardened animestream parser (`.eplister`/`.episodelist` + whole-page fallback), resolving Dailymotion HLS masters with subtitle tracks.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.donghuakai.png" width="52" height="52" alt="DonghuaKai" /></td>
+      <td><strong>DonghuaKai</strong><br /><sub>JSON API aggregator · Dailymotion HLS</sub></td>
+      <td><code>app.xianstream.extension.all.donghuakai</code><br /><img src="https://img.shields.io/badge/v2.0.5-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.5" /></td>
+      <td>JSON API browsing (`/api/series`, `/api/home`, search), episode lists from series detail, and per-episode token sources resolved to Dailymotion HLS with subtitles.</td>
     </tr>
   </tbody>
 </table>

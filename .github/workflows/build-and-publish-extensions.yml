@@ -68,7 +68,7 @@ jobs:
           echo "RESOLVED_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
           echo "RESOLVED_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
 
-      - name: Build all 11 hardened XianStream v2.0 extension APKs
+      - name: Build all 13 hardened XianStream v2.0 extension APKs
         env:
           XIANSTREAM_KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
           XIANSTREAM_KEYSTORE_PASSWORD: ${{ env.RESOLVED_STORE_PASS }}
@@ -87,6 +87,8 @@ jobs:
             :extensions:lucifer-donghua:assembleRelease \
             :extensions:donghuastream:assembleRelease \
             :extensions:mydonghua:assembleRelease \
+            :extensions:anime4i:assembleRelease \
+            :extensions:donghuakai:assembleRelease \
             --stacktrace
 
       - name: Stage APKs & Verify Huawei/Android v2+v3 Signatures
@@ -115,6 +117,10 @@ jobs:
              apk/xianstream-all.donghuastream-v2.0.5.apk
           cp extensions/mydonghua/build/outputs/apk/release/mydonghua-release.apk \
              apk/xianstream-all.mydonghua-v2.0.5.apk
+          cp extensions/anime4i/build/outputs/apk/release/anime4i-release.apk \
+             apk/xianstream-all.anime4i-v2.0.5.apk
+          cp extensions/donghuakai/build/outputs/apk/release/donghuakai-release.apk \
+             apk/xianstream-all.donghuakai-v2.0.5.apk
 
           DEXDUMP=$(find "${ANDROID_HOME}/build-tools" -name dexdump | sort -V | tail -n1)
           for apk in apk/*.apk; do
@@ -156,4 +162,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add apk/*.apk index.min.json repo.json
-          git diff --cached --quiet || (git commit -m "Publish verified XianStream v2.0 extension APKs (11 extensions) [skip ci]" && git push)
+          git diff --cached --quiet || (git commit -m "Publish verified XianStream v2.0 extension APKs (13 extensions) [skip ci]" && git push)

@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: DonghuaKai",
+  "pkg": "app.xianstream.extension.all.donghuakai",
+  "apk": "xianstream-all.donghuakai-v2.0.5.apk",
+  "lang": "en",
+  "code": 5,
+  "version": "2.0.5",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "DonghuaKai",
+      "lang": "en",
+      "baseUrl": "https://donghuakai.com",
+      "versionId": 1
+    }
+  ]
+}

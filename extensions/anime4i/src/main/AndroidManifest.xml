@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Declares XianStream v2.0 plugin capability; zero Android runtime permissions requested -->
+    <uses-feature android:name="xianstream.extension" />
+
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:hasCode="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="XianStream: Anime4i">
+        <meta-data
+            android:name="xianstream.name"
+            android:value="Anime4i" />
+        <meta-data
+            android:name="xianstream.extension.class"
+            android:value=".Anime4iSource" />
+        <meta-data
+            android:name="xianstream.extensionLib"
+            android:value="2.0" />
+        <meta-data
+            android:name="xianstream.contentWarning"
+            android:value="0" />
+    </application>
+</manifest>
