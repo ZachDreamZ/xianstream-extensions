@@ -81,7 +81,15 @@ class M3uPlaylistSource : HttpSource(), ConfigurableSource, VideoSource {
         for (playlistUrl in urls) {
             runCatching {
                 val req = Request.Builder().url(playlistUrl).headers(customHeaders()).build()
-                val text = client.newCall(req).execute().use { it.body?.string().orEmpty() }
+                var text = ""
+                for (attempt in 0..2) {
+                    if (attempt > 0) runCatching { Thread.sleep(attempt * 500L) }
+                    val res = runCatching { client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" } }.getOrDefault("")
+                    if (res.isNotBlank()) {
+                        text = res
+                        break
+                    }
+                }
                 allEntries.addAll(parseM3u(text))
             }
         }

@@ -222,7 +222,15 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
             .header("Depth", "1")
             .method("PROPFIND", body)
             .build()
-        val xml = client.newCall(req).execute().use { it.body?.string().orEmpty() }
+        var xml = ""
+        for (attempt in 0..2) {
+            if (attempt > 0) runCatching { Thread.sleep(attempt * 500L) }
+            val result = runCatching { client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" } }.getOrDefault("")
+            if (result.isNotBlank()) {
+                xml = result
+                break
+            }
+        }
         return parseMultiStatus(xml)
     }
 

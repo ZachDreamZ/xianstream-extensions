@@ -331,20 +331,26 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         if (videos.isEmpty()) {
             val qualities = root.optJSONObject("qualities")
             if (qualities != null) {
+                val candidates = mutableListOf<Pair<Int, String>>()
+                val seen = mutableSetOf<String>()
                 for (key in qualities.keys()) {
                     if (key == "auto") continue
+                    val height = key.toIntOrNull() ?: 0
                     val arr = qualities.optJSONArray(key) ?: continue
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
-                        val url = item.optString("url")
-                        if (url.isBlank()) continue
-                        videos += Video(
-                            url = url,
-                            quality = "${key}p",
-                            videoUrl = url,
-                            subtitleTracks = subtitles,
-                        )
+                        val streamUrl = item.optString("url").trim()
+                        if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
+                        candidates += height to streamUrl
                     }
+                }
+                candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
+                    videos += Video(
+                        url = streamUrl,
+                        quality = if (height > 0) "${height}p" else "Video",
+                        videoUrl = streamUrl,
+                        subtitleTracks = subtitles,
+                    )
                 }
             }
         }
@@ -353,14 +359,15 @@ class MyDonghuaSource : HttpSource(), VideoSource {
 
     private fun parseSubtitles(root: JSONObject): List<SubtitleTrack> {
         val result = mutableListOf<SubtitleTrack>()
+        val seen = mutableSetOf<String>()
         val data = root.optJSONObject("subtitles")?.optJSONObject("data") ?: return result
         for (key in data.keys()) {
             val entry = data.optJSONObject(key) ?: continue
             val urls = entry.optJSONArray("urls") ?: continue
             if (urls.length() == 0) continue
-            val url = urls.optString(0)
-            if (url.isBlank()) continue
-            result += SubtitleTrack(url = url, lang = entry.optString("label", key))
+            val subtitleUrl = urls.optString(0).trim()
+            if (subtitleUrl.isBlank() || !seen.add(subtitleUrl)) continue
+            result += SubtitleTrack(url = subtitleUrl, lang = entry.optString("label", key))
         }
         return result
     }
@@ -383,10 +390,51 @@ class MyDonghuaSource : HttpSource(), VideoSource {
     // -------------------------------------------------------------------- helpers
 
     private fun executeText(url: String): String {
-        val request = Request.Builder().url(url).headers(headers).build()
-        return client.newCall(request).execute().use { response ->
-            response.body?.string().orEmpty()
+        val cleanUrl = url.trim().replace("\n", "").replace("\r", "")
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return ""
         }
+        val finalHeaders = if (headers["User-Agent"].isNullOrBlank()) {
+            headers.newBuilder().header("User-Agent", "XianStream/2.0 (Android)").build()
+        } else {
+            headers
+        }
+        var lastError: Exception? = null
+        val backoffs = longArrayOf(0L, 400L, 1_000L)
+        for (attempt in backoffs.indices) {
+            if (backoffs[attempt] > 0L) {
+                try {
+                    Thread.sleep(backoffs[attempt])
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+            try {
+                val request = Request.Builder().url(cleanUrl).headers(finalHeaders).build()
+                client.newCall(request).execute().use { resp ->
+                    when {
+                        resp.isSuccessful -> return resp.body?.string().orEmpty()
+                        resp.code == 429 || resp.code in 502..504 -> {
+                            val retryAfter = resp.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 3L)
+                            if (retryAfter != null) {
+                                runCatching { Thread.sleep(retryAfter * 1000L) }
+                            }
+                            lastError = java.io.IOException("HTTP ${resp.code}")
+                        }
+                        else -> return ""
+                    }
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        if (lastError != null) {
+            return ""
+        }
+        return ""
     }
 
     private fun absolute(url: String): String = when {

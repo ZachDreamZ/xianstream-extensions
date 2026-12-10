@@ -11,8 +11,8 @@ android {
         applicationId = "app.xianstream.extension.all.mydonghua"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.2"
+        versionCode = 4
+        versionName = "2.0.4"
     }
 
     signingConfigs {

@@ -127,21 +127,33 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
                     lower.endsWith(".vtt") || lower.endsWith(".srt") || lower.endsWith(".ass") -> subNames.add(fname)
                 }
             }
-            videoNames.sorted().mapIndexed { idx, fname ->
+            val sortedVideos = videoNames.distinct().sortedWith(
+                compareByDescending<String> { name ->
+                    val l = name.lowercase()
+                    when {
+                        "1080" in l || "hd" in l -> 4
+                        "720" in l -> 3
+                        l.endsWith(".mp4") || l.endsWith(".mkv") -> 2
+                        else -> 1
+                    }
+                }.thenBy { it.lowercase() },
+            )
+            sortedVideos.mapIndexed { idx, fname ->
                 val encoded = URLEncoder.encode(fname, "UTF-8").replace("+", "%20")
                 val stem = fname.substringBeforeLast('.').lowercase()
-                val matchedSub = subNames.firstOrNull { it.substringBeforeLast('.').lowercase() == stem }
+                val matchedSubs = subNames.filter { it.substringBeforeLast('.').lowercase().startsWith(stem) }
+                    .ifEmpty { subNames.take(4) }
                 val videoUrl = "$baseUrl/download/$identifier/$encoded"
-                val subUrl = matchedSub?.let {
-                    "$baseUrl/download/$identifier/${URLEncoder.encode(it, "UTF-8").replace("+", "%20")}"
-                }.orEmpty()
+                val subUrls = matchedSubs.joinToString(";;") { sub ->
+                    "$baseUrl/download/$identifier/${URLEncoder.encode(sub, "UTF-8").replace("+", "%20")}"
+                }
                 SChapter.create().apply {
-                    url = if (subUrl.isBlank()) videoUrl else "$videoUrl||$subUrl"
+                    url = if (subUrls.isBlank()) videoUrl else "$videoUrl||$subUrls"
                     name = fname.substringBeforeLast('.')
                     chapter_number = (idx + 1).toFloat()
                     scanlator = "Archive.org Direct"
                 }
-            }.reversed()
+            }
         } else {
             chapters
         }
@@ -161,7 +173,13 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
         val subUrl = parts.getOrNull(1)?.trim().orEmpty()
         if (videoUrl.isBlank()) return emptyList()
 
-        val subs = if (subUrl.isNotBlank()) listOf(SubtitleTrack(subUrl, "Subtitles")) else emptyList()
+        val subs = subUrl.split(";;")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .mapIndexed { idx, url ->
+                val label = url.substringAfterLast('/').substringBeforeLast('.').ifBlank { "Subtitle ${idx + 1}" }
+                SubtitleTrack(url, label)
+            }
         val ext = videoUrl.substringAfterLast('.', "MP4").uppercase()
         return listOf(
             Video(
@@ -183,9 +201,63 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
         }.also(screen::addPreference)
     }
 
-    private fun executeText(url: String): String {
-        val req = Request.Builder().url(url).headers(headers).build()
-        return client.newCall(req).execute().use { it.body?.string().orEmpty() }
+    private fun executeText(url: String): String = executeResilient(url)
+
+    private fun executeResilient(
+        url: String,
+        reqHeaders: okhttp3.Headers = headers,
+        method: String = "GET",
+        body: okhttp3.RequestBody? = null,
+    ): String {
+        val cleanUrl = url.trim().replace("\n", "").replace("\r", "")
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return ""
+        }
+        val finalHeaders = if (reqHeaders["User-Agent"].isNullOrBlank()) {
+            reqHeaders.newBuilder().header("User-Agent", "XianStream/2.0 (Android)").build()
+        } else {
+            reqHeaders
+        }
+        var lastError: Exception? = null
+        val backoffs = longArrayOf(0L, 400L, 1_000L)
+        for (attempt in backoffs.indices) {
+            if (backoffs[attempt] > 0L) {
+                try {
+                    Thread.sleep(backoffs[attempt])
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+            try {
+                val req = Request.Builder()
+                    .url(cleanUrl)
+                    .headers(finalHeaders)
+                    .method(method, body)
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    when {
+                        resp.isSuccessful -> return resp.body?.string().orEmpty()
+                        resp.code == 429 || resp.code in 502..504 -> {
+                            val retryAfter = resp.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 3L)
+                            if (retryAfter != null) {
+                                runCatching { Thread.sleep(retryAfter * 1000L) }
+                            }
+                            lastError = java.io.IOException("HTTP ${resp.code}")
+                        }
+                        else -> return ""
+                    }
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        if (lastError != null) {
+            return ""
+        }
+        return ""
     }
 
     companion object {

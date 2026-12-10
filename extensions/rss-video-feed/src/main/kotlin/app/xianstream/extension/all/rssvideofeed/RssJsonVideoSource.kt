@@ -174,9 +174,63 @@ class RssJsonVideoSource : HttpSource(), ConfigurableSource, VideoSource {
         }.also(screen::addPreference)
     }
 
-    private fun executeText(url: String): String {
-        val req = Request.Builder().url(url).headers(headers).build()
-        return client.newCall(req).execute().use { it.body?.string().orEmpty() }
+    private fun executeText(url: String): String = executeResilient(url)
+
+    private fun executeResilient(
+        url: String,
+        reqHeaders: okhttp3.Headers = headers,
+        method: String = "GET",
+        body: okhttp3.RequestBody? = null,
+    ): String {
+        val cleanUrl = url.trim().replace("\n", "").replace("\r", "")
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return ""
+        }
+        val finalHeaders = if (reqHeaders["User-Agent"].isNullOrBlank()) {
+            reqHeaders.newBuilder().header("User-Agent", "XianStream/2.0 (Android)").build()
+        } else {
+            reqHeaders
+        }
+        var lastError: Exception? = null
+        val backoffs = longArrayOf(0L, 400L, 1_000L)
+        for (attempt in backoffs.indices) {
+            if (backoffs[attempt] > 0L) {
+                try {
+                    Thread.sleep(backoffs[attempt])
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+            try {
+                val req = Request.Builder()
+                    .url(cleanUrl)
+                    .headers(finalHeaders)
+                    .method(method, body)
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    when {
+                        resp.isSuccessful -> return resp.body?.string().orEmpty()
+                        resp.code == 429 || resp.code in 502..504 -> {
+                            val retryAfter = resp.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 3L)
+                            if (retryAfter != null) {
+                                runCatching { Thread.sleep(retryAfter * 1000L) }
+                            }
+                            lastError = java.io.IOException("HTTP ${resp.code}")
+                        }
+                        else -> return ""
+                    }
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        if (lastError != null) {
+            return ""
+        }
+        return ""
     }
 
     private fun parseJsonFeed(text: String): ParsedFeed {
