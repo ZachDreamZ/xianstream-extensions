@@ -1,24 +1,169 @@
-# XianStream Video Extensions Repository
+<div align="center">
 
-Dedicated extension index and starter SDK for **[XianStream](https://github.com/ZachDreamZ/XianStream)** (Donghua-only video app).
+<img src="assets/banner-hero.svg" alt="XianStream Extensions — Official libVersion 2.0 Video Plugin Ecosystem" width="100%" />
 
-## Why Mihon Manga Extensions Are Incompatible
+<br />
+<br />
 
-XianStream isolates its extension loader (`ExtensionLoader.kt`) so legacy Mihon/Tachiyomi manga extensions are never detected or loaded:
-- **Required Android Feature**: `xianstream.extension` (replaces `tachiyomi.extension`)
-- **Metadata Namespace**: `xianstream.extension.class`, `xianstream.extension.factory`, `xianstream.name`, `xianstream.extensionLib`
-- **Supported Lib Version**: `2.0` (legacy `1.4` / `1.6` manga repos are rejected as incompatible)
+[![Build & Verify APKs](https://img.shields.io/github/actions/workflow/status/ZachDreamZ/xianstream-extensions/build-and-publish-extensions.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=5EE6B8&label=APK%20CI&color=0F6B50)](https://github.com/ZachDreamZ/xianstream-extensions/actions)
+[![Extensions](https://img.shields.io/badge/Extensions-8_Plugins-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-extension-catalog-v201)
+[![Extension API](https://img.shields.io/badge/XianStream_API-libVersion_2.0-E8C06A?style=for-the-badge&labelColor=0D1214)](https://github.com/ZachDreamZ/XianStream)
+[![Target SDK](https://img.shields.io/badge/Target_SDK-35_(Android_15)-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-huawei-appgallery--harmonyos-pure-mode-compliance)
+[![APK Signature](https://img.shields.io/badge/APK_Sig-v2_%2B_v3_Verified-E8C06A?style=for-the-badge&labelColor=0D1214)](SECURITY.md)
+[![Permissions](https://img.shields.io/badge/Permissions-0_Requested-5EE6B8?style=for-the-badge&labelColor=0D1214)](PRIVACY.md)
+[![License](https://img.shields.io/badge/License-Apache_2.0-E8C06A?style=for-the-badge&labelColor=0D1214)](LICENSE)
 
-## Add This Repo in XianStream
+<br />
 
-Go to **Settings → Browse → Extension repos → Add** and paste:
+**Official, Huawei-hardened `libVersion 2.0` video extension repository for [XianStream](https://github.com/ZachDreamZ/XianStream).**  
+*8 lawful plugins · Zero telemetry · Zero dangerous permissions · Completely isolated from legacy Mihon/Tachiyomi manga plugins.*
 
-```
+<br />
+
+[Quick Install](#-quick-install-in-xianstream) • [Extension Catalog](#-extension-catalog-v201) • [Architecture](#-architecture--extension-isolation) • [Huawei Compliance](#-huawei-appgallery--harmonyos-pure-mode-compliance) • [One-Click Publish](#-developer--maintainer-guide)
+
+</div>
+
+<br />
+<img src="assets/divider-jade.svg" alt="" width="100%" />
+<br />
+
+## ⚡ Quick Install in XianStream
+
+1. Open **XianStream** (`app.xianstream`) on your device.
+2. Navigate to **Settings → Browse → Extension repos → Add**.
+3. Paste the official repository index URL below and tap **Add**:
+
+```text
 https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.min.json
 ```
 
-## Creating a XianStream Video Extension
+> **Note:** Legacy Mihon / Tachiyomi `1.4` and `1.6` manga repositories are intentionally rejected by XianStream's `ExtensionLoader` (`feature: xianstream.extension`, `libVersion == 2.0`).
 
-1. Start from `template-extension/` (implements `VideoSource.getVideoList(chapter)` and declares `<uses-feature android:name="xianstream.extension" />` with `versionName = "2.0.1"`).
-2. Place the signed APK in `apk/`, icon in `icon/<pkg>.png`, and metadata JSON in `extensions/<pkg>.json`.
-3. Push to `main` — GitHub Actions automatically runs `scripts/generate_index.py` to update `index.min.json`.
+<br />
+<img src="assets/divider-jade.svg" alt="" width="100%" />
+<br />
+
+## 🧩 Extension Catalog (`v2.0.1` — 8 Plugins)
+
+<table>
+  <thead>
+    <tr>
+      <th align="center" width="76">Icon</th>
+      <th align="left">Extension</th>
+      <th align="left">Package ID &amp; Policy</th>
+      <th align="left">Capabilities</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.youtubedonghua.png" width="52" height="52" alt="Official YouTube Donghua" /></td>
+      <td><strong>Official YouTube Donghua</strong><br /><sub>7 Verified Official Channels</sub></td>
+      <td><code>app.xianstream.extension.all.youtubedonghua</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td>Pre-loaded with <strong>Made By Bilibili</strong>, <strong>Tencent Video Animation</strong>, <strong>YOUKU English Animation</strong>, <strong>iQIYI Animation</strong>, <strong>Muse Asia</strong>, <strong>Muse Philippines</strong>, and <strong>Ani-One Asia</strong> Atom feeds + custom channels &amp; Piped resolver.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.rssvideofeed.png" width="52" height="52" alt="RSS & JSON Video Feeds" /></td>
+      <td><strong>RSS &amp; JSON Video Feeds</strong><br /><sub>MRSS · Atom · JSON Feed v1.1</sub></td>
+      <td><code>app.xianstream.extension.all.rssvideofeed</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td>Universal video feed reader supporting RSS <code>&lt;enclosure&gt;</code>, Media RSS <code>&lt;media:content&gt;</code>, and JSON Feed <code>attachments[]</code> with direct MP4/MKV/HLS playback and VTT/SRT/ASS subtitle tracks.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.jellyfinemby.png" width="52" height="52" alt="Jellyfin & Emby" /></td>
+      <td><strong>Jellyfin &amp; Emby</strong><br /><sub>Self-Hosted Media Server</sub></td>
+      <td><code>app.xianstream.extension.all.jellyfinemby</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td>Direct lossless streaming (<code>static=true</code>) from your personal Jellyfin/Emby Donghua library with HLS fallback, optional library filtering, and external subtitle loading.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.plexdonghua.png" width="52" height="52" alt="Plex Donghua" /></td>
+      <td><strong>Plex Donghua</strong><br /><sub>Self-Hosted Plex Server</sub></td>
+      <td><code>app.xianstream.extension.all.plexdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td>Connects via <code>X-Plex-Token</code>, auto-discovers TV/Donghua sections, and streams original lossless <code>/library/parts/...</code> files with sidecar subtitles.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.webdavnas.png" width="52" height="52" alt="WebDAV & NAS Direct" /></td>
+      <td><strong>WebDAV &amp; NAS Direct</strong><br /><sub>Nextcloud · Synology · rclone</sub></td>
+      <td><code>app.xianstream.extension.all.webdavnas</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td>Browses WebDAV series folders via <code>PROPFIND</code>, detects <code>poster.jpg</code>/<code>cover.jpg</code> art, pairs matching <code>.srt</code>/<code>.ass</code>/<code>.vtt</code> subtitles, and streams lossless MP4/MKV/WebM/HLS with HTTP Basic Auth.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.internetarchive.png" width="52" height="52" alt="Internet Archive Animation" /></td>
+      <td><strong>Internet Archive Animation</strong><br /><sub>Public Domain &amp; CC Catalog</sub></td>
+      <td><code>app.xianstream.extension.all.internetarchive</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td>Uses <code>archive.org</code>'s official Advanced Search &amp; Metadata JSON APIs to browse and stream public-domain and Creative Commons animation in original MP4/MKV with matched subtitles.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.peertubeanimation.png" width="52" height="52" alt="PeerTube Open Animation" /></td>
+      <td><strong>PeerTube Open Animation</strong><br /><sub>Federated Open Video API</sub></td>
+      <td><code>app.xianstream.extension.all.peertubeanimation</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td>Connects to any public PeerTube REST API v1 instance to browse independent &amp; CC animation, resolving HLS master playlists, direct MP4 files, and WebVTT captions.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.m3uplaylist.png" width="52" height="52" alt="M3U / M3U8 Playlists" /></td>
+      <td><strong>M3U / M3U8 Playlists</strong><br /><sub>Personal &amp; Open Playlists</sub></td>
+      <td><code>app.xianstream.extension.all.m3uplaylist</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.1" /></td>
+      <td>Parses one or more M3U/M3U8 playlists, groups <code>#EXTINF</code> entries by <code>group-title</code> with <code>tvg-logo</code> artwork, and streams HLS/DASH/MP4/MKV entries directly.</td>
+    </tr>
+  </tbody>
+</table>
+
+<br />
+<img src="assets/divider-jade.svg" alt="" width="100%" />
+<br />
+
+## 🏛️ Architecture & Extension Isolation
+
+<div align="center">
+  <img src="assets/architecture-flow.svg" alt="XianStream Extension Isolation & Streaming Pipeline" width="100%" />
+</div>
+
+<br />
+<img src="assets/divider-jade.svg" alt="" width="100%" />
+<br />
+
+## 🛡️ Huawei AppGallery & HarmonyOS Pure Mode Compliance
+
+<div align="center">
+  <img src="assets/huawei-compliance-badge.svg" alt="Huawei & Android 15 Compliance Strip" width="100%" />
+</div>
+
+<br />
+
+| Security & Quality Check | Implementation in `xianstream-extensions` |
+| :--- | :--- |
+| **Target SDK & 64-Bit Hygiene** | `compileSdk = 35`, `targetSdk = 35`, `minSdk = 26`, pure DEX/Kotlin (`compileOnly` API stub, zero unsafe native binaries). |
+| **APK Signature Scheme v2 & v3** | Release builds enable V1 + V2 + V3 signing and run `apksigner verify --verbose --print-certs` in CI before publishing. |
+| **Zero Committed Secrets** | `.gitignore` blocks all `*.jks` / `*.keystore` files; CI loads release keys exclusively from encrypted GitHub Actions Secrets (`XIANSTREAM_KEYSTORE_B64`). |
+| **Zero Runtime Permissions** | Every extension `AndroidManifest.xml` declares **0 `<uses-permission>`** tags. |
+| **Network Security Config** | No blanket `usesCleartextTraffic="true"`. All extensions enforce HTTPS globally via `res/xml/network_security_config.xml` (LAN-only cleartext restricted to self-hosted plugins). |
+| **Backup & Data Protection** | `android:allowBackup="false"`, `android:fullBackupContent="false"`, and API 31+ `res/xml/data_extraction_rules.xml` prevent leaking user API keys/tokens. |
+| **R8 Release Hardening** | `isDebuggable = false`, R8 minification enabled, verbose `android.util.Log` calls stripped via `proguard-rules.pro`. |
+| **Privacy & Legal Clarity** | Zero analytics/ad SDKs, documented [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), and [Apache 2.0 License](LICENSE). |
+
+<br />
+<img src="assets/divider-jade.svg" alt="" width="100%" />
+<br />
+
+## 🛠️ Developer & Maintainer Guide
+
+<details>
+<summary><strong>One-Click Keystore, GitHub Secrets &amp; Publish</strong></summary>
+
+<br />
+
+Ensure [GitHub CLI (`gh`)](https://cli.github.com/) is signed in (`gh auth login`), then run:
+
+- **Windows (PowerShell):** `.\setup-and-publish.ps1`
+- **Linux / macOS:** `./setup-and-publish.sh`
+
+</details>
+
+<br />
+
+<div align="center">
+
+**[Privacy Policy](PRIVACY.md)** • **[Security Policy](SECURITY.md)** • **[Contributing](CONTRIBUTING.md)** • **[XianStream App Repo](https://github.com/ZachDreamZ/XianStream)**
+
+<sub>Crafted in Jade &amp; Ink for XianStream v2.0</sub>
+
+</div>

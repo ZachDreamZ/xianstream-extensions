@@ -1,18 +1,45 @@
 #!/usr/bin/env python3
-"""Builds index.min.json from all JSON manifests placed under extensions/."""
+"""Builds index.min.json for XianStream (libVersion 2.0) from manifests/*.json."""
+import hashlib
 import json
 from pathlib import Path
 
-root = Path(__file__).resolve().parent.parent
-entries = []
-for manifest in sorted((root / "extensions").glob("*.json")):
-    data = json.loads(manifest.read_text(encoding="utf-8"))
-    if not str(data.get("version", "")).startswith("2.0."):
-        raise ValueError(f"{manifest.name}: XianStream extensions must use version 2.0.x")
-    entries.append(data)
 
-(root / "index.min.json").write_text(
-    json.dumps(entries, separators=(",", ":")) + "\n",
-    encoding="utf-8",
-)
-print(f"Generated index.min.json with {len(entries)} XianStream v2.0 extension(s).")
+def generate_source_id(name: str, lang: str, version_id: int = 1) -> int:
+    key = f"{name.lower()}/{lang}/{version_id}".encode("utf-8")
+    digest = hashlib.md5(key).digest()
+    return int.from_bytes(digest[:8], "big") & 0x7FFFFFFFFFFFFFFF
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parent.parent
+    manifests_dir = root / "manifests"
+    entries = []
+
+    for manifest in sorted(manifests_dir.glob("*.json")):
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        version = str(data.get("version", ""))
+        if not version.startswith("2.0."):
+            raise ValueError(f"{manifest.name}: XianStream extensions must use version 2.0.x (got {version})")
+
+        for src in data.get("sources", []):
+            if not src.get("id"):
+                src["id"] = generate_source_id(
+                    src["name"],
+                    src["lang"],
+                    int(src.pop("versionId", 1)),
+                )
+            else:
+                src.pop("versionId", None)
+
+        entries.append(data)
+
+    (root / "index.min.json").write_text(
+        json.dumps(entries, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+    print(f"Generated index.min.json with {len(entries)} XianStream v2.0 extension(s).")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,26 @@
+name: Lawful Extension Request
+description: Suggest a new official channel, open RSS/JSON catalog, or self-hosted media server plugin
+title: "[Extension]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: source_name
+    attributes:
+      label: Source / Media Server Name
+      placeholder: "e.g., WebDAV NAS, Official Publisher Feed, Emby Plugin"
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: Official Website or API Documentation URL
+      placeholder: "https://..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: compliance
+    attributes:
+      label: Compliance Confirmation
+      options:
+        - label: This is an official, open-licensed, or self-hosted media source (no unauthorized streaming sites).
+          required: true

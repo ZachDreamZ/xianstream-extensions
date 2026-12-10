@@ -1,0 +1,301 @@
+package app.xianstream.extension.all.jellyfinemby
+
+import androidx.preference.EditTextPreference
+import androidx.preference.PreferenceScreen
+import eu.kanade.tachiyomi.source.ConfigurableSource
+import eu.kanade.tachiyomi.source.VideoSource
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import eu.kanade.tachiyomi.source.model.SubtitleTrack
+import eu.kanade.tachiyomi.source.model.Video
+import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Headers
+import okhttp3.Request
+import org.json.JSONObject
+import java.net.URLEncoder
+
+/**
+ * Self-Hosted Jellyfin / Emby Donghua extension for XianStream (libVersion 2.0).
+ *
+ * Streams your personal Jellyfin/Emby series at original lossless quality (`static=true`)
+ * with HLS master fallback and external `.srt`/`.ass`/`.vtt` subtitle tracks.
+ */
+class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
+
+    override val name: String = "Jellyfin & Emby"
+    override val lang: String = "all"
+    override val supportsLatest: Boolean = true
+
+    private val prefs by lazy { getSourcePreferences() }
+
+    override val baseUrl: String
+        get() = prefs.getString(PREF_SERVER_URL, DEFAULT_SERVER_URL)
+            .orEmpty().trim().trimEnd('/').ifBlank { DEFAULT_SERVER_URL }
+
+    private val apiKey: String
+        get() = prefs.getString(PREF_API_KEY, "").orEmpty().trim()
+
+    private val userId: String
+        get() = prefs.getString(PREF_USER_ID, "").orEmpty().trim()
+
+    private val parentId: String
+        get() = prefs.getString(PREF_PARENT_ID, "").orEmpty().trim()
+
+    override suspend fun getPopularManga(page: Int): MangasPage = fetchSeriesPage(
+        page = page,
+        sortBy = "CommunityRating,SortName",
+        searchTerm = null,
+    )
+
+    override suspend fun getLatestUpdates(page: Int): MangasPage = fetchSeriesPage(
+        page = page,
+        sortBy = "DateCreated,SortName",
+        searchTerm = null,
+    )
+
+    override suspend fun getSearchManga(
+        page: Int,
+        query: String,
+        filters: FilterList,
+    ): MangasPage = fetchSeriesPage(
+        page = page,
+        sortBy = "SortName",
+        searchTerm = query.trim().ifBlank { null },
+    )
+
+    private suspend fun fetchSeriesPage(
+        page: Int,
+        sortBy: String,
+        searchTerm: String?,
+    ): MangasPage = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank() || userId.isBlank()) {
+            val hint = SManga.create().apply {
+                url = "setup://jellyfin"
+                title = "Configure Jellyfin/Emby Server URL, API Key & User ID"
+                description = "Open Extension Settings to enter your self-hosted Jellyfin or Emby server details."
+                status = SManga.UNKNOWN
+            }
+            return@withContext MangasPage(listOf(hint), hasNextPage = false)
+        }
+
+        val startIndex = (page - 1) * PAGE_SIZE
+        val sb = StringBuilder("$baseUrl/Users/$userId/Items?IncludeItemTypes=Series&Recursive=true")
+            .append("&SortBy=").append(URLEncoder.encode(sortBy, "UTF-8"))
+            .append("&SortOrder=Descending")
+            .append("&StartIndex=").append(startIndex)
+            .append("&Limit=").append(PAGE_SIZE)
+            .append("&Fields=Overview,Genres,ProductionYear")
+        if (parentId.isNotBlank()) {
+            sb.append("&ParentId=").append(URLEncoder.encode(parentId, "UTF-8"))
+        }
+        if (!searchTerm.isNullOrBlank()) {
+            sb.append("&searchTerm=").append(URLEncoder.encode(searchTerm, "UTF-8"))
+        }
+
+        val root = JSONObject(executeAuthed(sb.toString()))
+        val items = root.optJSONArray("Items")
+        val total = root.optInt("TotalRecordCount", 0)
+        val result = mutableListOf<SManga>()
+        if (items != null) {
+            for (i in 0 until items.length()) {
+                val obj = items.optJSONObject(i) ?: continue
+                val id = obj.optString("Id")
+                if (id.isBlank()) continue
+                result.add(parseSeries(obj, id))
+            }
+        }
+        MangasPage(result, hasNextPage = startIndex + result.size < total)
+    }
+
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean,
+    ): SMangaUpdate = withContext(Dispatchers.IO) {
+        if (manga.url.startsWith("setup://")) {
+            return@withContext SMangaUpdate(manga, emptyList())
+        }
+        val seriesId = manga.url.removePrefix("/series/").trim()
+
+        val updatedManga = if (fetchDetails) {
+            val detailJson = JSONObject(
+                executeAuthed("$baseUrl/Users/$userId/Items/$seriesId"),
+            )
+            parseSeries(detailJson, seriesId).apply { initialized = true }
+        } else {
+            manga
+        }
+
+        val updatedChapters = if (fetchChapters) {
+            val epUrl = "$baseUrl/Shows/$seriesId/Episodes?userId=$userId&Fields=Overview,MediaSources"
+            val epRoot = JSONObject(executeAuthed(epUrl))
+            val items = epRoot.optJSONArray("Items")
+            val eps = mutableListOf<SChapter>()
+            if (items != null) {
+                for (i in 0 until items.length()) {
+                    val obj = items.optJSONObject(i) ?: continue
+                    val epId = obj.optString("Id")
+                    if (epId.isBlank()) continue
+                    val season = obj.optInt("ParentIndexNumber", 1)
+                    val epNum = obj.optInt("IndexNumber", i + 1)
+                    val epTitle = obj.optString("Name", "Episode $epNum")
+                    eps.add(
+                        SChapter.create().apply {
+                            url = epId
+                            name = "S${season.toString().padStart(2, '0')}E${epNum.toString().padStart(2, '0')} - $epTitle"
+                            chapter_number = epNum.toFloat()
+                            scanlator = "Jellyfin Direct"
+                        },
+                    )
+                }
+            }
+            eps.reversed()
+        } else {
+            chapters
+        }
+
+        SMangaUpdate(updatedManga, updatedChapters)
+    }
+
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
+        return getVideoList(chapter).mapIndexed { index, video ->
+            Page(index = index, url = video.url, imageUrl = video.videoUrl ?: video.url)
+        }
+    }
+
+    override suspend fun getVideoList(chapter: SChapter): List<Video> = withContext(Dispatchers.IO) {
+        val itemId = chapter.url.trim()
+        if (itemId.isBlank()) return@withContext emptyList()
+
+        val subtitles = mutableListOf<SubtitleTrack>()
+        var container = "mkv"
+        runCatching {
+            val info = JSONObject(executeAuthed("$baseUrl/Items/$itemId/PlaybackInfo?UserId=$userId"))
+            val sources = info.optJSONArray("MediaSources")
+            val firstSource = sources?.optJSONObject(0)
+            if (firstSource != null) {
+                container = firstSource.optString("Container", "mkv").ifBlank { "mkv" }
+                val sourceId = firstSource.optString("Id", itemId)
+                val mediaStreams = firstSource.optJSONArray("MediaStreams")
+                if (mediaStreams != null) {
+                    for (i in 0 until mediaStreams.length()) {
+                        val ms = mediaStreams.optJSONObject(i) ?: continue
+                        if (ms.optString("Type") == "Subtitle" && ms.optBoolean("IsExternal", false)) {
+                            val idx = ms.optInt("Index", -1)
+                            val lang = ms.optString("DisplayTitle", ms.optString("Language", "Sub"))
+                            val codec = ms.optString("Codec", "vtt").lowercase()
+                            val ext = if (codec in listOf("srt", "subrip", "ass", "ssa", "vtt")) {
+                                if (codec == "subrip") "srt" else codec
+                            } else {
+                                "vtt"
+                            }
+                            if (idx >= 0) {
+                                val subUrl = "$baseUrl/Videos/$itemId/$sourceId/Subtitles/$idx/0/Stream.$ext?api_key=$apiKey"
+                                subtitles.add(SubtitleTrack(url = subUrl, lang = lang))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val authHeaders = buildAuthHeaders()
+        val directUrl = "$baseUrl/Videos/$itemId/stream.$container?static=true&api_key=$apiKey"
+        val hlsUrl = "$baseUrl/Videos/$itemId/master.m3u8?api_key=$apiKey&MediaSourceId=$itemId"
+
+        listOf(
+            Video(
+                url = directUrl,
+                quality = "Original Lossless ($container)",
+                videoUrl = directUrl,
+                headers = authHeaders,
+                subtitleTracks = subtitles,
+            ),
+            Video(
+                url = hlsUrl,
+                quality = "HLS Adaptive",
+                videoUrl = hlsUrl,
+                headers = authHeaders,
+                subtitleTracks = subtitles,
+            ),
+        )
+    }
+
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        val ctx = screen.context
+        EditTextPreference(ctx).apply {
+            key = PREF_SERVER_URL
+            title = "Server URL"
+            summary = "Example: http://192.168.1.50:8096"
+            setDefaultValue(DEFAULT_SERVER_URL)
+        }.also(screen::addPreference)
+
+        EditTextPreference(ctx).apply {
+            key = PREF_API_KEY
+            title = "API Key"
+            summary = "Generate under Jellyfin/Emby Dashboard → API Keys"
+        }.also(screen::addPreference)
+
+        EditTextPreference(ctx).apply {
+            key = PREF_USER_ID
+            title = "User ID"
+            summary = "Your Jellyfin/Emby User GUID"
+        }.also(screen::addPreference)
+
+        EditTextPreference(ctx).apply {
+            key = PREF_PARENT_ID
+            title = "Donghua Library Parent ID (Optional)"
+            summary = "Leave blank to list all Series libraries"
+        }.also(screen::addPreference)
+    }
+
+    private fun parseSeries(obj: JSONObject, id: String): SManga {
+        val genresArr = obj.optJSONArray("Genres")
+        val genres = buildList {
+            if (genresArr != null) {
+                for (j in 0 until genresArr.length()) {
+                    val g = genresArr.optString(j)
+                    if (g.isNotBlank()) add(g)
+                }
+            }
+        }
+        return SManga.create().apply {
+            url = "/series/$id"
+            title = obj.optString("Name", "Untitled Donghua")
+            description = obj.optString("Overview", "")
+            genre = genres.joinToString(", ").ifBlank { "Donghua" }
+            thumbnail_url = "$baseUrl/Items/$id/Images/Primary?api_key=$apiKey"
+            status = if (obj.optString("Status").equals("Ended", ignoreCase = true)) {
+                SManga.COMPLETED
+            } else {
+                SManga.ONGOING
+            }
+        }
+    }
+
+    private fun buildAuthHeaders(): Headers = Headers.Builder()
+        .add("X-Emby-Token", apiKey)
+        .add("Accept", "application/json")
+        .build()
+
+    private fun executeAuthed(url: String): String {
+        val req = Request.Builder().url(url).headers(buildAuthHeaders()).build()
+        return client.newCall(req).execute().use { it.body?.string().orEmpty() }
+    }
+
+    companion object {
+        private const val PAGE_SIZE = 30
+        private const val DEFAULT_SERVER_URL = "http://192.168.1.100:8096"
+        private const val PREF_SERVER_URL = "pref_jf_server_url"
+        private const val PREF_API_KEY = "pref_jf_api_key"
+        private const val PREF_USER_ID = "pref_jf_user_id"
+        private const val PREF_PARENT_ID = "pref_jf_parent_id"
+    }
+}

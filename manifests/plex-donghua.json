@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: Plex Donghua",
+  "pkg": "app.xianstream.extension.all.plexdonghua",
+  "apk": "xianstream-all.plexdonghua-v2.0.1.apk",
+  "lang": "all",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "Plex Donghua",
+      "lang": "all",
+      "baseUrl": "http://192.168.1.100:32400",
+      "versionId": 1
+    }
+  ]
+}

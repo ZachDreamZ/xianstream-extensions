@@ -1,0 +1,21 @@
+# Build & Gradle caches
+.gradle/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+
+# Never commit signing keystores or credentials (prevents Huawei/GitHub security flags)
+*.jks
+*.keystore
+*.p12
+*.pem
+signing/
+keystore.properties
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

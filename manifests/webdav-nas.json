@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: WebDAV & NAS Direct",
+  "pkg": "app.xianstream.extension.all.webdavnas",
+  "apk": "xianstream-all.webdavnas-v2.0.1.apk",
+  "lang": "all",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "WebDAV & NAS Direct",
+      "lang": "all",
+      "baseUrl": "https://localhost/dav/donghua",
+      "versionId": 1
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: Official YouTube Donghua",
+  "pkg": "app.xianstream.extension.all.youtubedonghua",
+  "apk": "xianstream-all.youtubedonghua-v2.0.1.apk",
+  "lang": "all",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "Official YouTube Donghua",
+      "lang": "all",
+      "baseUrl": "https://www.youtube.com",
+      "versionId": 1
+    }
+  ]
+}

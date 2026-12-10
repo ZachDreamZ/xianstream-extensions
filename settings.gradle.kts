@@ -1,0 +1,27 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "xianstream-extensions"
+
+include(":lib:source-api-stub")
+include(":extensions:youtube-donghua")
+include(":extensions:rss-video-feed")
+include(":extensions:jellyfin-emby")
+include(":extensions:plex-donghua")
+include(":extensions:webdav-nas")
+include(":extensions:internet-archive")
+include(":extensions:peertube-animation")
+include(":extensions:m3u-playlist")

@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: M3U / M3U8 Playlists",
+  "pkg": "app.xianstream.extension.all.m3uplaylist",
+  "apk": "xianstream-all.m3uplaylist-v2.0.1.apk",
+  "lang": "all",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "M3U / M3U8 Playlists",
+      "lang": "all",
+      "baseUrl": "https://localhost",
+      "versionId": 1
+    }
+  ]
+}

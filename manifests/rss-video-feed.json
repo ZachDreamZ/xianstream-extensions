@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: RSS & JSON Video Feeds",
+  "pkg": "app.xianstream.extension.all.rssvideofeed",
+  "apk": "xianstream-all.rssvideofeed-v2.0.1.apk",
+  "lang": "all",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "RSS & JSON Video Feeds",
+      "lang": "all",
+      "baseUrl": "https://jsonfeed.org",
+      "versionId": 1
+    }
+  ]
+}
