@@ -69,7 +69,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         if (!fetchDetails && !fetchChapters) return@withContext SMangaUpdate(manga, chapters)
         val html = executeText(absolute(manga.url))
         val updatedManga = if (fetchDetails) parseDetails(html, manga) else manga
-        val updatedChapters = if (fetchChapters) parseEpisodes(html) else chapters
+        val updatedChapters = if (fetchChapters) parseEpisodes(html, manga.url) else chapters
         SMangaUpdate(updatedManga, updatedChapters)
     }
 
@@ -233,7 +233,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
 
     // ----------------------------------------------------------------- chapters
 
-    private fun parseEpisodes(html: String): List<SChapter> {
+    private fun parseEpisodes(html: String, mangaUrl: String): List<SChapter> {
         val found = LinkedHashMap<String, SChapter>()
         for (match in EPISODE_CARD.findAll(html)) {
             val tag = match.value
@@ -259,6 +259,40 @@ class MyDonghuaSource : HttpSource(), VideoSource {
             }
         }
 
+        // Fallback scan: recover any watch links for this series outside the
+        // primary cards (variant markup, hidden blocks, latest-episode links).
+        val slugFromUrl = mangaUrl.trim().trimEnd('/').substringAfterLast('/').substringBefore('?')
+        val watchSlug = found.values.firstOrNull()?.url
+            ?.let { WATCH_SLUG.find(it)?.groupValues?.get(1) }
+            ?: slugFromUrl
+        if (watchSlug.isNotBlank()) {
+            for (match in A_TAG.findAll(html)) {
+                val href = attr(match.value, "href") ?: continue
+                if (!href.contains("/watch/$watchSlug.html/")) continue
+                val key = relative(href)
+                if (found.containsKey(key)) continue
+                val epNumber = TRAILING_EPISODE_NUMBER.find(key.substringBefore('?'))
+                    ?.groupValues?.get(1).orEmpty()
+                if (epNumber.isBlank()) continue
+
+                val tail = html.substring(
+                    match.range.last + 1,
+                    minOf(html.length, match.range.last + 1200),
+                )
+                val name = firstGroup(tail, EPISODE_NAME)?.let(::cleanText)
+                    ?.ifBlank { null }
+                    ?: "Episode $epNumber"
+                val meta = firstGroup(tail, EPISODE_META)?.let(::cleanText).orEmpty()
+
+                found[key] = SChapter.create().apply {
+                    url = key
+                    this.name = name
+                    chapter_number = chapterNumber(attr(match.value, "data-ep").orEmpty(), epNumber, meta, name)
+                    date_upload = parseDate(meta)
+                }
+            }
+        }
+
         if (found.isEmpty()) {
             val watch = WATCH_NOW.find(html)?.value
             val href = watch?.let { attr(it, "href") }
@@ -272,7 +306,14 @@ class MyDonghuaSource : HttpSource(), VideoSource {
                 }
             }
         }
-        return found.values.toList()
+
+        val chapters = found.values.toList()
+        chapters.forEachIndexed { index, chapter ->
+            if (chapter.chapter_number < 0f) {
+                chapter.chapter_number = (chapters.size - index).toFloat()
+            }
+        }
+        return chapters
     }
 
     // ------------------------------------------------------------------ playback
@@ -447,9 +488,10 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         url.removePrefix(baseUrl).ifBlank { "/" }
 
     private fun attr(tag: String, name: String): String? {
-        val pattern = "\\b" + Regex.escape(name) + "\\s*=\\s*\"([^\"]*)\""
-        val match = Regex(pattern, RegexOption.IGNORE_CASE).find(tag)
-        return match?.groupValues?.get(1)?.let(::unescape)
+        val pattern = "\\b" + Regex.escape(name) + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"
+        val match = Regex(pattern, RegexOption.IGNORE_CASE).find(tag) ?: return null
+        val raw = match.groupValues[1].ifBlank { match.groupValues[2] }
+        return unescape(raw)
     }
 
     private fun firstGroup(html: String, regex: Regex): String? =
@@ -528,7 +570,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         private const val PAGE_SIZE = 24
 
         private val CARD_LINK = Regex(
-            """<a\s+[^>]*class="[^"]*(?:anime-thumb-link|card-link)[^"]*"[^>]*>""",
+            """<a\s+[^>]*class=["'][^"']*(?:anime-thumb-link|card-link)[^"']*["'][^>]*>""",
             RegexOption.IGNORE_CASE,
         )
         private val CARD_TITLE = Regex(
@@ -545,9 +587,10 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         )
 
         private val IMG_TAG = Regex("""<img\s+[^>]*>""", RegexOption.IGNORE_CASE)
+        private val A_TAG = Regex("""<a\s+[^>]*>""", RegexOption.IGNORE_CASE)
         private val IFRAME_TAG = Regex("""<iframe\s+[^>]*>""", RegexOption.IGNORE_CASE)
-        private val DATA_EMBED = Regex("""data-embed="([^"]+)"""", RegexOption.IGNORE_CASE)
-        private val MIRROR_OPTION = Regex("""<option[^>]+value="([^"]+)"""", RegexOption.IGNORE_CASE)
+        private val DATA_EMBED = Regex("""data-embed=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        private val MIRROR_OPTION = Regex("""<option[^>]+value=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
         private val H1_TITLE = Regex("""<h1[^>]*>(.*?)</h1>""", RegexOption.DOT_MATCHES_ALL)
         private val POSTER_BLOCK = Regex(
@@ -572,21 +615,24 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         )
 
         private val EPISODE_CARD = Regex(
-            """<a\s+[^>]*class="[^"]*episode-card[^"]*"[^>]*>""",
+            """<a\s+[^>]*class=["'][^"']*episode-card[^"']*["'][^>]*>""",
             RegexOption.IGNORE_CASE,
         )
         private val EPISODE_NAME = Regex(
-            """<h4[^>]*itemprop="name"[^>]*>(.*?)</h4>""",
+            """<h4[^>]*itemprop=["']name["'][^>]*>(.*?)</h4>""",
             RegexOption.DOT_MATCHES_ALL,
         )
-        private val EPISODE_META = Regex("""<div class="episode-info"[^>]*>.*?<p>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+        private val EPISODE_META = Regex("""<div[^>]*class=["'][^"']*episode-info[^"']*["'][^>]*>.*?<p>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
         private val WATCH_NOW = Regex("""<a[^>]*class="[^"]*watch-now[^"]*"[^>]*>""", RegexOption.IGNORE_CASE)
 
         private val DM_URL = Regex(
             """(?:geo\.dailymotion\.com/player/[^"']*?[?&]video=|dailymotion\.com/(?:embed/)?video/|player\.dailymotion\.com/[^"']*?[?&]video=)([A-Za-z0-9]+)""",
             RegexOption.IGNORE_CASE,
         )
-        private val DM_DATA_VIDEO = Regex("""data-video="([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+        private val DM_DATA_VIDEO = Regex("""data-video=["']([A-Za-z0-9]+)["']""", RegexOption.IGNORE_CASE)
+
+        private val WATCH_SLUG = Regex("""^/watch/([^/]+)\.html/""")
+        private val TRAILING_EPISODE_NUMBER = Regex("""(\d+)/?$""")
 
         private val NUMERIC_ENTITY = Regex("""&#(\d+);""")
         private val HEX_ENTITY = Regex("""&#[xX]([0-9a-fA-F]+);""")

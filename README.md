@@ -107,19 +107,19 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.luciferdonghua.png" width="52" height="52" alt="Lucifer Donghua" /></td>
       <td><strong>Lucifer Donghua</strong><br /><sub>animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.luciferdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.4-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.4" /></td>
+      <td><code>app.xianstream.extension.all.luciferdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.5-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.5" /></td>
       <td>Browses the series archive and latest updates, reads <code>.eplister</code> episode lists, and resolves Dailymotion HLS masters with subtitle tracks plus mirror-embed fallbacks.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.donghuastream.png" width="52" height="52" alt="DonghuaStream" /></td>
       <td><strong>DonghuaStream</strong><br /><sub>Multi-subtitle Donghua Library</sub></td>
-      <td><code>app.xianstream.extension.all.donghuastream</code><br /><img src="https://img.shields.io/badge/v2.0.4-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.4" /></td>
+      <td><code>app.xianstream.extension.all.donghuastream</code><br /><img src="https://img.shields.io/badge/v2.0.5-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.5" /></td>
       <td>Series archive, latest updates, and search with paginated <code>/anime/</code> pages, full episode lists, and Dailymotion HLS resolution with subtitle tracks and embed fallbacks.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.mydonghua.png" width="52" height="52" alt="MyDonghua" /></td>
       <td><strong>MyDonghua</strong><br /><sub>WP REST + Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.mydonghua</code><br /><img src="https://img.shields.io/badge/v2.0.4-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.4" /></td>
+      <td><code>app.xianstream.extension.all.mydonghua</code><br /><img src="https://img.shields.io/badge/v2.0.5-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.5" /></td>
       <td>Latest updates from the <code>/wp-json/wp/v2/anime</code> REST feed, archive &amp; search cards, episode cards, base64 server buttons, and Dailymotion HLS with subtitles.</td>
     </tr>
   </tbody>

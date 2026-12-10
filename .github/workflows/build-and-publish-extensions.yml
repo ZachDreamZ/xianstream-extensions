@@ -110,11 +110,11 @@ jobs:
           cp extensions/m3u-playlist/build/outputs/apk/release/m3u-playlist-release.apk \
              apk/xianstream-all.m3uplaylist-v2.0.4.apk
           cp extensions/lucifer-donghua/build/outputs/apk/release/lucifer-donghua-release.apk \
-             apk/xianstream-all.luciferdonghua-v2.0.4.apk
+             apk/xianstream-all.luciferdonghua-v2.0.5.apk
           cp extensions/donghuastream/build/outputs/apk/release/donghuastream-release.apk \
-             apk/xianstream-all.donghuastream-v2.0.4.apk
+             apk/xianstream-all.donghuastream-v2.0.5.apk
           cp extensions/mydonghua/build/outputs/apk/release/mydonghua-release.apk \
-             apk/xianstream-all.mydonghua-v2.0.4.apk
+             apk/xianstream-all.mydonghua-v2.0.5.apk
 
           DEXDUMP=$(find "${ANDROID_HOME}/build-tools" -name dexdump | sort -V | tail -n1)
           for apk in apk/*.apk; do

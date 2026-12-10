@@ -64,7 +64,7 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
         if (!fetchDetails && !fetchChapters) return@withContext SMangaUpdate(manga, chapters)
         val html = executeText(absolute(manga.url))
         val updatedManga = if (fetchDetails) parseDetails(html, manga) else manga
-        val updatedChapters = if (fetchChapters) parseEpisodes(html) else chapters
+        val updatedChapters = if (fetchChapters) parseEpisodes(html, manga.url) else chapters
         SMangaUpdate(updatedManga, updatedChapters)
     }
 
@@ -179,10 +179,13 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
 
     // ----------------------------------------------------------------- chapters
 
-    private fun parseEpisodes(html: String): List<SChapter> {
-        val list = firstGroup(html, EPLISTER_BLOCK) ?: return emptyList()
+    private fun parseEpisodes(html: String, mangaUrl: String): List<SChapter> {
         val found = LinkedHashMap<String, SChapter>()
-        for (match in LI_BLOCK.findAll(list)) {
+
+        val segment = firstGroup(html, EPLISTER_BLOCK)
+            ?: firstGroup(html, EPISODELIST_BLOCK)
+            ?: ""
+        for (match in LI_BLOCK.findAll(segment)) {
             val inner = match.groupValues[1]
             val anchor = A_TAG.find(inner)?.value ?: continue
             val href = attr(anchor, "href") ?: continue
@@ -193,15 +196,61 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
             val number = divText(inner, "epl-num")
             val title = divText(inner, "epl-title")
             val date = divText(inner, "epl-date")
+            val hrefNumber = SLUG_EPISODE_NUMBER.find(href)?.groupValues?.get(1).orEmpty()
+            val resolvedName = title.ifBlank { number }
+                .ifBlank { if (hrefNumber.isNotBlank()) "Episode $hrefNumber" else "Episode" }
 
             found[key] = SChapter.create().apply {
                 url = key
-                name = title.ifBlank { number }.ifBlank { "Episode" }
-                chapter_number = chapterNumber(number, title)
+                name = resolvedName
+                chapter_number = chapterNumber(number, title, hrefNumber)
                 date_upload = parseDate(date)
             }
         }
-        return found.values.toList()
+
+        // Fallback scan: recover episode anchors outside the primary list
+        // (episodelist variants, epcur latest links, truncated lists).
+        val slug = seriesSlug(mangaUrl)
+        if (slug.isNotBlank()) {
+            for (match in A_TAG.findAll(html)) {
+                val href = attr(match.value, "href") ?: continue
+                if (!href.startsWith("http")) continue
+                val path = href.removePrefix(baseUrl)
+                if (!path.contains("/$slug-episode-") &&
+                    !path.contains("/$slug-part") &&
+                    !path.contains("/$slug-pt-") &&
+                    !path.contains("/$slug-ep-")
+                ) continue
+                val key = relative(href)
+                if (found.containsKey(key)) continue
+
+                val tail = html.substring(
+                    match.range.last + 1,
+                    minOf(html.length, match.range.last + 900),
+                )
+                val title = divText(tail, "epl-title")
+                val numberText = divText(tail, "epl-num")
+                val date = divText(tail, "epl-date")
+                val hrefNumber = SLUG_EPISODE_NUMBER.find(href)?.groupValues?.get(1).orEmpty()
+                if (hrefNumber.isBlank() && title.isBlank() && numberText.isBlank()) continue
+
+                found[key] = SChapter.create().apply {
+                    url = key
+                    name = title.ifBlank { numberText }
+                        .ifBlank { if (hrefNumber.isNotBlank()) "Episode $hrefNumber" else "Episode" }
+                    chapter_number = chapterNumber(numberText, title, hrefNumber)
+                    date_upload = parseDate(date)
+                }
+            }
+        }
+
+        val chapters = found.values.toList()
+        chapters.forEachIndexed { index, chapter ->
+            if (chapter.chapter_number < 0f) {
+                chapter.chapter_number = (chapters.size - index).toFloat()
+            }
+        }
+        return chapters
     }
 
     // ------------------------------------------------------------------ playback
@@ -385,9 +434,10 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
         url.removePrefix(baseUrl).ifBlank { "/" }
 
     private fun attr(tag: String, name: String): String? {
-        val pattern = "\\b" + Regex.escape(name) + "\\s*=\\s*\"([^\"]*)\""
-        val match = Regex(pattern, RegexOption.IGNORE_CASE).find(tag)
-        return match?.groupValues?.get(1)?.let(::unescape)
+        val pattern = "\\b" + Regex.escape(name) + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"
+        val match = Regex(pattern, RegexOption.IGNORE_CASE).find(tag) ?: return null
+        val raw = match.groupValues[1].ifBlank { match.groupValues[2] }
+        return unescape(raw)
     }
 
     private fun firstGroup(html: String, regex: Regex): String? =
@@ -408,7 +458,7 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
     }
 
     private fun divText(block: String, className: String): String =
-        Regex("""<div class="$className"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
+        Regex("""<div[^>]*class=["'][^"']*\b$className\b[^"']*["'][^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
             .find(block)?.groupValues?.get(1)?.let(::cleanText).orEmpty()
 
     private fun cleanText(raw: String): String = unescape(
@@ -459,6 +509,9 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
         return -1f
     }
 
+    private fun seriesSlug(url: String): String =
+        url.trim().trimEnd('/').substringAfterLast('/').substringBefore('?')
+
     private fun parseDate(raw: String): Long {
         val text = DATE_TEXT.find(raw)?.value?.trim() ?: raw.trim()
         for (pattern in DATE_PATTERNS) {
@@ -475,11 +528,11 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
 
         private val NEXT_LINK = Regex("""rel="next"""", RegexOption.IGNORE_CASE)
         private val ITEMPROP_URL_ANCHOR =
-            Regex("""<a\s+[^>]*itemprop="url"[^>]*>""", RegexOption.IGNORE_CASE)
+            Regex("""<a\s+[^>]*itemprop=["']url["'][^>]*>""", RegexOption.IGNORE_CASE)
         private val IMG_TAG = Regex("""<img\s+[^>]*>""", RegexOption.IGNORE_CASE)
         private val A_TAG = Regex("""<a\s+[^>]*>""", RegexOption.IGNORE_CASE)
         private val IFRAME_TAG = Regex("""<iframe\s+[^>]*>""", RegexOption.IGNORE_CASE)
-        private val MIRROR_OPTION = Regex("""<option[^>]+value="([^"]+)"""", RegexOption.IGNORE_CASE)
+        private val MIRROR_OPTION = Regex("""<option[^>]+value=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
         private val H1_TITLE = Regex(
             """<h1[^>]*class="[^"]*entry-title[^"]*"[^>]*>(.*?)</h1>""",
@@ -502,7 +555,11 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
         private val RELEASED_LINE = Regex("""Released:</b>\s*([^<]+)""", RegexOption.IGNORE_CASE)
 
         private val EPLISTER_BLOCK = Regex(
-            """<div class="eplister"[^>]*>(.*?)</ul>""",
+            """<div[^>]*class=["'][^"']*\beplister\b[^"']*["'][^>]*>(.*?)</ul>""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+        private val EPISODELIST_BLOCK = Regex(
+            """<div[^>]*class=["'][^"']*\bepisodelist\b[^"']*["'][^>]*>(.*?)</ul>""",
             RegexOption.DOT_MATCHES_ALL,
         )
         private val LI_BLOCK = Regex("""<li[^>]*>(.*?)</li>""", RegexOption.DOT_MATCHES_ALL)
@@ -516,6 +573,7 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
         private val NUMERIC_ENTITY = Regex("""&#(\d+);""")
         private val HEX_ENTITY = Regex("""&#[xX]([0-9a-fA-F]+);""")
         private val NUMBER = Regex("""(\d+(?:\.\d+)?)""")
+        private val SLUG_EPISODE_NUMBER = Regex("""-(?:episode|ep|part|pt)-?(\d+)""", RegexOption.IGNORE_CASE)
         private val DATE_TEXT = Regex("""[A-Z][a-z]+ \d{1,2}, \d{4}""")
         private val DATE_PATTERNS = listOf("MMMM d, yyyy", "MMM d, yyyy", "yyyy-MM-dd")
     }
