@@ -32,6 +32,11 @@ only use APIs the stub/app actually provide.
   all 13 extensions load. The app's `source-api` signatures
   (`Source`, `VideoSource.getVideoList`, `SManga`/`SChapter`/`Video`/
   `SubtitleTrack`) match the stub in this repo exactly.
+  Synced and verified against app **v0.21.3.31** (`bef44f9`): the
+  `source-api` + `ExtensionLoader` diff since v0.21.3.27 is empty,
+  `SUPPORTED_LIB_VERSIONS` is still `listOf(2.0)`, and the `Video`
+  model is unchanged — extensions `v2.0.6`/`code 6` target that
+  release with no code changes required.
 - **Older app builds** that already support libVersion `2.0` load the
   same APKs unchanged — extensions only use the stable
   `Source`/`VideoSource` surface and `org.json`/OkHttp classes the app
@@ -45,8 +50,8 @@ only use APIs the stub/app actually provide.
 - **Updates**: the PRIVATE installer requires `versionCode >=` the
   installed one and the **same signing key**; when both a shared and a
   private copy exist, the loader picks the higher `versionCode`.
-  Releases therefore only ever raise `versionCode` (currently `4` for
-  the original eight, `5` for the five donghua-site sources) and must
+  Releases therefore only ever raise `versionCode` (currently `6` for
+  all 13, synced with app `v0.21.3.31`) and must
   never be re-signed with a different key.
 
 ## Site support matrix (all endpoints verified live)
@@ -76,5 +81,5 @@ Include all of these — each one removes a round-trip:
    chapters, or playback error (note any on-screen message).
 4. Whether the same series/episode works in a browser on the device.
 
-Example: "XianStream 0.21.3, Lucifer Donghua 2.0.5 — Renegade Immortal
+Example: "XianStream v0.21.3.31, Lucifer Donghua 2.0.6 — Renegade Immortal
 shows episodes 1–170 but 171+ missing; works in browser."
