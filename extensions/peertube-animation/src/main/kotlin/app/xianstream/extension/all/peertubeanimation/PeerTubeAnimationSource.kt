@@ -220,7 +220,7 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
             return ""
         }
         val finalHeaders = if (reqHeaders["User-Agent"].isNullOrBlank()) {
-            reqHeaders.newBuilder().header("User-Agent", "XianStream/2.0 (Android)").build()
+            reqHeaders.newBuilder().set("User-Agent", "XianStream/2.0 (Android)").build()
         } else {
             reqHeaders
         }

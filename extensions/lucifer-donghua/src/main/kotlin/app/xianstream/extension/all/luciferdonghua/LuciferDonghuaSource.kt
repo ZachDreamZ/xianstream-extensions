@@ -384,7 +384,7 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
             return ""
         }
         val finalHeaders = if (headers["User-Agent"].isNullOrBlank()) {
-            headers.newBuilder().header("User-Agent", "XianStream/2.0 (Android)").build()
+            headers.newBuilder().set("User-Agent", "XianStream/2.0 (Android)").build()
         } else {
             headers
         }
