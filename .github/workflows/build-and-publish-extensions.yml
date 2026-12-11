@@ -96,21 +96,21 @@ jobs:
           mkdir -p apk
           rm -f apk/*.apk
           cp extensions/youtube-donghua/build/outputs/apk/release/youtube-donghua-release.apk \
-             apk/xianstream-all.youtubedonghua-v2.0.4.apk
+             apk/xianstream-all.youtubedonghua-v2.0.5.apk
           cp extensions/rss-video-feed/build/outputs/apk/release/rss-video-feed-release.apk \
-             apk/xianstream-all.rssvideofeed-v2.0.4.apk
+             apk/xianstream-all.rssvideofeed-v2.0.5.apk
           cp extensions/jellyfin-emby/build/outputs/apk/release/jellyfin-emby-release.apk \
-             apk/xianstream-all.jellyfinemby-v2.0.4.apk
+             apk/xianstream-all.jellyfinemby-v2.0.5.apk
           cp extensions/plex-donghua/build/outputs/apk/release/plex-donghua-release.apk \
-             apk/xianstream-all.plexdonghua-v2.0.4.apk
+             apk/xianstream-all.plexdonghua-v2.0.5.apk
           cp extensions/webdav-nas/build/outputs/apk/release/webdav-nas-release.apk \
-             apk/xianstream-all.webdavnas-v2.0.4.apk
+             apk/xianstream-all.webdavnas-v2.0.5.apk
           cp extensions/internet-archive/build/outputs/apk/release/internet-archive-release.apk \
-             apk/xianstream-all.internetarchive-v2.0.4.apk
+             apk/xianstream-all.internetarchive-v2.0.5.apk
           cp extensions/peertube-animation/build/outputs/apk/release/peertube-animation-release.apk \
-             apk/xianstream-all.peertubeanimation-v2.0.4.apk
+             apk/xianstream-all.peertubeanimation-v2.0.5.apk
           cp extensions/m3u-playlist/build/outputs/apk/release/m3u-playlist-release.apk \
-             apk/xianstream-all.m3uplaylist-v2.0.4.apk
+             apk/xianstream-all.m3uplaylist-v2.0.5.apk
           cp extensions/lucifer-donghua/build/outputs/apk/release/lucifer-donghua-release.apk \
              apk/xianstream-all.luciferdonghua-v2.0.5.apk
           cp extensions/donghuastream/build/outputs/apk/release/donghuastream-release.apk \
