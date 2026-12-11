@@ -34,7 +34,13 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
     override val supportsLatest: Boolean = true
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
-        listing(if (page <= 1) "$baseUrl/anime/" else "$baseUrl/anime/page/$page/")
+        listing(
+            if (page <= 1) {
+                "$baseUrl/anime/?status=&type=&order=popular"
+            } else {
+                "$baseUrl/anime/page/$page/"
+            },
+        )
     }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage = withContext(Dispatchers.IO) {
@@ -108,18 +114,17 @@ class LuciferDonghuaSource : HttpSource(), VideoSource {
     // ------------------------------------------------------------------ listings
 
     private fun listing(url: String): MangasPage {
-        var html = executeText(url)
-        var cards = parseCards(html)
-        if (cards.isEmpty()) {
-            val fallbackUrl = if (url.contains("order=update")) {
-                "$baseUrl/anime/"
-            } else {
-                "$baseUrl/anime/?status=&type=&order=update"
-            }
-            if (fallbackUrl != url) {
-                html = executeText(fallbackUrl)
-                cards = parseCards(html)
-            }
+        val candidates = listOf(
+            url,
+            "$baseUrl/anime/",
+            "$baseUrl/anime/?status=&type=&order=update",
+        ).distinct()
+        var html = ""
+        var cards: List<SManga> = emptyList()
+        for (candidate in candidates) {
+            html = executeText(candidate)
+            cards = parseCards(html)
+            if (cards.isNotEmpty()) break
         }
         val hasNext = NEXT_LINK.containsMatchIn(html) || cards.size >= PAGE_SIZE
         return MangasPage(cards, hasNext)

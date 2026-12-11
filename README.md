@@ -107,13 +107,13 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.luciferdonghua.png" width="52" height="52" alt="Lucifer Donghua" /></td>
       <td><strong>Lucifer Donghua</strong><br /><sub>animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.luciferdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.7-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.7" /></td>
+      <td><code>app.xianstream.extension.all.luciferdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.8-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.8" /></td>
       <td>Browses the series archive and latest updates, reads <code>.eplister</code> episode lists, and resolves Dailymotion HLS masters with subtitle tracks plus mirror-embed fallbacks.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.donghuastream.png" width="52" height="52" alt="DonghuaStream" /></td>
       <td><strong>DonghuaStream</strong><br /><sub>Multi-subtitle Donghua Library</sub></td>
-      <td><code>app.xianstream.extension.all.donghuastream</code><br /><img src="https://img.shields.io/badge/v2.0.7-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.7" /></td>
+      <td><code>app.xianstream.extension.all.donghuastream</code><br /><img src="https://img.shields.io/badge/v2.0.8-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.8" /></td>
       <td>Series archive, latest updates, and search with paginated <code>/anime/</code> pages, full episode lists, and Dailymotion HLS resolution with subtitle tracks and embed fallbacks.</td>
     </tr>
     <tr>
@@ -125,7 +125,7 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.anime4i.png" width="52" height="52" alt="Anime4i" /></td>
       <td><strong>Anime4i</strong><br /><sub>animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.anime4i</code><br /><img src="https://img.shields.io/badge/v2.0.7-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.7" /></td>
+      <td><code>app.xianstream.extension.all.anime4i</code><br /><img src="https://img.shields.io/badge/v2.0.8-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.8" /></td>
       <td>Series archive, latest updates, and search with the hardened animestream parser (`.eplister`/`.episodelist` + whole-page fallback), resolving Dailymotion HLS masters with subtitle tracks.</td>
     </tr>
     <tr>

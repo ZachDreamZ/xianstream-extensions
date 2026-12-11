@@ -1,10 +1,10 @@
 {
   "name": "XianStream: Lucifer Donghua",
   "pkg": "app.xianstream.extension.all.luciferdonghua",
-  "apk": "xianstream-all.luciferdonghua-v2.0.7.apk",
+  "apk": "xianstream-all.luciferdonghua-v2.0.8.apk",
   "lang": "en",
-  "code": 7,
-  "version": "2.0.7",
+  "code": 8,
+  "version": "2.0.8",
   "nsfw": 0,
   "sources": [
     {
