@@ -108,8 +108,19 @@ class DonghuaStreamSource : HttpSource(), VideoSource {
     // ------------------------------------------------------------------ listings
 
     private fun listing(url: String): MangasPage {
-        val html = executeText(url)
-        val cards = parseCards(html)
+        var html = executeText(url)
+        var cards = parseCards(html)
+        if (cards.isEmpty()) {
+            val fallbackUrl = if (url.contains("order=update")) {
+                "$baseUrl/anime/"
+            } else {
+                "$baseUrl/anime/?status=&type=&order=update"
+            }
+            if (fallbackUrl != url) {
+                html = executeText(fallbackUrl)
+                cards = parseCards(html)
+            }
+        }
         val hasNext = NEXT_LINK.containsMatchIn(html) || cards.size >= PAGE_SIZE
         return MangasPage(cards, hasNext)
     }

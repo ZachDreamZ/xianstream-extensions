@@ -1,10 +1,10 @@
 {
   "name": "XianStream: Anime4i",
   "pkg": "app.xianstream.extension.all.anime4i",
-  "apk": "xianstream-all.anime4i-v2.0.6.apk",
+  "apk": "xianstream-all.anime4i-v2.0.7.apk",
   "lang": "en",
-  "code": 6,
-  "version": "2.0.6",
+  "code": 7,
+  "version": "2.0.7",
   "nsfw": 0,
   "sources": [
     {
