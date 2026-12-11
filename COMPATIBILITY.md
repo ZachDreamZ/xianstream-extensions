@@ -29,7 +29,7 @@ only use APIs the stub/app actually provide.
 ## Which app versions work
 
 - **Current app builds** (libVersion `2.0` in `SUPPORTED_LIB_VERSIONS`):
-  all 13 extensions load. The app's `source-api` signatures
+  all 14 extensions load. The app's `source-api` signatures
   (`Source`, `VideoSource.getVideoList`, `SManga`/`SChapter`/`Video`/
   `SubtitleTrack`) match the stub in this repo exactly.
   Synced and verified against app **v0.21.3.31** (`bef44f9`): the
@@ -50,19 +50,20 @@ only use APIs the stub/app actually provide.
 - **Updates**: the PRIVATE installer requires `versionCode >=` the
   installed one and the **same signing key**; when both a shared and a
   private copy exist, the loader picks the higher `versionCode`.
-  Releases therefore only ever raise `versionCode` (currently `6` for
-  all 13, synced with app `v0.21.3.31`) and must
-  never be re-signed with a different key.
+  Releases therefore only ever raise `versionCode` (currently `8` for
+  the four animestream sources, `6` for the rest, all synced with app
+  `v0.21.3.31`) and must never be re-signed with a different key.
 
 ## Site support matrix (all endpoints verified live)
 
-| Source | Browsing | Episodes | Playback | Known site-side gaps |
+| Source | Lawful | Browsing | Episodes | Playback | Known site-side gaps |
 | --- | --- | --- | --- | --- |
-| Lucifer Donghua | `/anime/`, `?order=update`, `/?s=` | `.eplister` (+`.episodelist`/slug-scan fallbacks) | Dailymotion HLS + subs | Range-pack posts (e.g. `01–10`) are single chapters on-site |
-| DonghuaStream | same pattern | same parser | Dailymotion HLS + subs, mirror embeds | Some series only host recent eps (e.g. Peerless starts at ep273; older eps 404 on-site) |
-| MyDonghua | WP REST `/wp-json/wp/v2/anime` + HTML archive/search | `.episode-card` lists | Dailymotion HLS + subs | Season posts render a window (latest 56); older numbers belong to earlier season posts |
-| Anime4i | `/anime/`, `?order=update`, `/?s=` | same animestream parser | Dailymotion HLS + subs, mirror embeds | — |
-| DonghuaKai | JSON `/api/series`, `/api/home`, `?search=` | `/api/series/<slug>` episodes | `/api/watch/<slug>/<n>/token` → Dailymotion HLS + subs | Token sources vary per episode/server |
+| Lucifer Donghua | ✓ | `/anime/`, `?order=update`, `/?s=` | `.eplister` (+`.episodelist`/slug-scan fallbacks) | Dailymotion HLS + subs | Range-pack posts (e.g. `01–10`) are single chapters on-site |
+| DonghuaStream | ✓ | same pattern | same parser | Dailymotion HLS + subs, mirror embeds | Some series only host recent eps (e.g. Peerless starts at ep273; older eps 404 on-site) |
+| MyDonghua | ✓ | WP REST `/wp-json/wp/v2/anime` + HTML archive/search | `.episode-card` lists | Dailymotion HLS + subs | Season posts render a window (latest 56); older numbers belong to earlier season posts |
+| Anime4i | ✓ | `/anime/`, `?order=update`, `/?s=` | same animestream parser | Dailymotion HLS + subs, mirror embeds | — |
+| DonghuaKai | ✓ | JSON `/api/series`, `/api/home`, `?search=` | `/api/series/<slug>` episodes | `/api/watch/<slug>/<n>/token` → Dailymotion HLS + subs | Token sources vary per episode/server |
+| Mister Donghua | ✓ | `/anime/`, `?order=popular`/`update`, `/?s=` | same animestream parser | Dailymotion HLS + subs, `/v/N/` mirror embeds | `misterdonghua.in` is a player shell only — catalog is on `.com` |
 
 Tested and **rejected** (evidence recorded during scouting):
 `chinesedonghua.com` (catalog fine, but its `cdn.9animez.to` streams

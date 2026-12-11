@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: Mister Donghua",
+  "pkg": "app.xianstream.extension.all.misterdonghua",
+  "apk": "xianstream-all.misterdonghua-v2.0.8.apk",
+  "lang": "en",
+  "code": 8,
+  "version": "2.0.8",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "Mister Donghua",
+      "lang": "en",
+      "baseUrl": "https://misterdonghua.com",
+      "versionId": 1
+    }
+  ]
+}
