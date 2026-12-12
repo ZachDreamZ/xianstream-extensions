@@ -85,9 +85,21 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
         val expanded = expandedHtml(html)
 
         val videos = mutableListOf<Video>()
-        val accessId = dailymotionAccessId(expanded)
-        if (accessId != null) {
-            runCatching { videos += resolveDailymotion(accessId) }
+        val seenStreamUrls = mutableSetOf<String>()
+        dailymotionAccessIds(expanded).forEachIndexed { mirrorIdx, accessId ->
+            runCatching { resolveDailymotion(accessId) }.getOrNull()?.forEach { candidate ->
+                val key = candidate.videoUrl ?: candidate.url
+                if (seenStreamUrls.add(key)) {
+                    val label = if (mirrorIdx == 0) candidate.quality else "Mirror ${mirrorIdx + 1} · ${candidate.quality}"
+                    videos += Video(
+                        url = candidate.url,
+                        quality = label,
+                        videoUrl = candidate.videoUrl,
+                        headers = candidate.headers,
+                        subtitleTracks = candidate.subtitleTracks,
+                    )
+                }
+            }
         }
         if (videos.isEmpty()) {
             val embed = embedUrls(expanded).firstOrNull()
@@ -271,10 +283,19 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
 
     // ------------------------------------------------------------------ playback
 
-    private fun dailymotionAccessId(html: String): String? {
-        DM_URL.find(html)?.let { return it.groupValues[1] }
-        DM_DATA_VIDEO.find(html)?.let { return it.groupValues[1] }
-        return null
+    private fun dailymotionAccessIds(html: String): List<String> {
+        val ids = LinkedHashSet<String>()
+        for (m in DM_URL.findAll(html)) {
+            ids += m.groupValues[1]
+            if (ids.size >= 4) break
+        }
+        if (ids.size < 4) {
+            for (m in DM_DATA_VIDEO.findAll(html)) {
+                ids += m.groupValues[1]
+                if (ids.size >= 4) break
+            }
+        }
+        return ids.toList()
     }
 
     private fun resolveDailymotion(accessId: String): List<Video> {
