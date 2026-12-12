@@ -41,6 +41,10 @@ def main() -> None:
         if not version.startswith("2.0."):
             raise ValueError(f"{manifest.name}: XianStream extensions must use version 2.0.x (got {version})")
 
+        apk_name = str(data.get("apk", ""))
+        if "-v" in apk_name:
+            data["apk"] = f"{apk_name.rsplit('-v', 1)[0]}-v{version}.apk"
+
         for src in data.get("sources", []):
             if not src.get("id"):
                 src["id"] = generate_source_id(
