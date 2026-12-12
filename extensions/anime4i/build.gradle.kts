@@ -11,8 +11,8 @@ android {
         applicationId = "app.xianstream.extension.all.anime4i"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.0.9"
+        versionCode = 10
+        versionName = "2.0.10"
     }
 
     signingConfigs {

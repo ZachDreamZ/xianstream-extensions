@@ -421,7 +421,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
         private const val PAGE_SIZE = 24
 
         private val DM_SHORT_ID = Regex(
-            """dailymotion\.com/(?:embed/)?video/([A-Za-z0-9]+)""",
+            """(?:geo\.dailymotion\.com/player/[^"']*?[?&]video=|dailymotion\.com/(?:embed/)?video/|player\.dailymotion\.com/[^"']*?[?&]video=)([A-Za-z0-9]+)""",
             RegexOption.IGNORE_CASE,
         )
 

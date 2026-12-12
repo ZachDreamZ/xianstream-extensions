@@ -605,7 +605,7 @@ class DonghuaStreamSource : HttpSource(), VideoSource {
             """(?:geo\.dailymotion\.com/player/[^"']*?[?&]video=|dailymotion\.com/(?:embed/)?video/|player\.dailymotion\.com/[^"']*?[?&]video=)([A-Za-z0-9]+)""",
             RegexOption.IGNORE_CASE,
         )
-        private val DM_DATA_VIDEO = Regex("""data-video="([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+        private val DM_DATA_VIDEO = Regex("""data-video=["']([A-Za-z0-9]+)["']""", RegexOption.IGNORE_CASE)
 
         private val NUMERIC_ENTITY = Regex("""&#(\d+);""")
         private val HEX_ENTITY = Regex("""&#[xX]([0-9a-fA-F]+);""")

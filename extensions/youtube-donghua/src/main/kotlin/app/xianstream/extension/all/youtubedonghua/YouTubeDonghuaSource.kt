@@ -178,19 +178,32 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         val custom = customResolverBase()
         if (custom.isNotBlank()) list.add(custom)
 
-        // Auto-discover healthy API-enabled Invidious instances
-        runCatching {
-            val raw = executeText("https://api.invidious.io/instances.json?sort_by=health")
-            val arr = JSONArray(raw)
-            for (i in 0 until minOf(arr.length(), 10)) {
-                val entry = arr.optJSONArray(i) ?: continue
-                val meta = entry.optJSONObject(1) ?: continue
-                if (meta.optBoolean("api", false)) {
-                    val uri = meta.optString("uri").trimEnd('/')
-                    if (uri.startsWith("https://")) list.add(uri)
+        // Auto-discover healthy API-enabled Invidious instances (cached for 15 minutes)
+        val now = System.currentTimeMillis()
+        val discovered = if (cachedDiscoveredInstances.isNotEmpty() && now - cachedDiscoveredAtMs < INSTANCE_CACHE_TTL_MS) {
+            cachedDiscoveredInstances
+        } else {
+            runCatching {
+                val raw = executeText("https://api.invidious.io/instances.json?sort_by=health")
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until minOf(arr.length(), 10)) {
+                        val entry = arr.optJSONArray(i) ?: continue
+                        val meta = entry.optJSONObject(1) ?: continue
+                        if (meta.optBoolean("api", false)) {
+                            val uri = meta.optString("uri").trimEnd('/')
+                            if (uri.startsWith("https://")) add(uri)
+                        }
+                    }
+                }.also { fresh ->
+                    if (fresh.isNotEmpty()) {
+                        cachedDiscoveredInstances = fresh
+                        cachedDiscoveredAtMs = now
+                    }
                 }
-            }
+            }.getOrDefault(cachedDiscoveredInstances)
         }
+        discovered.forEach { list.add(it) }
 
         FALLBACK_INVIDIOUS_INSTANCES.forEach { list.add(it) }
         return list.toList()
@@ -464,6 +477,13 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
     companion object {
         private const val PREF_CHANNELS = "pref_yt_donghua_channels"
         private const val PREF_RESOLVER_API = "pref_yt_resolver_api"
+        private const val INSTANCE_CACHE_TTL_MS = 15L * 60L * 1000L
+
+        @Volatile
+        private var cachedDiscoveredInstances: List<String> = emptyList()
+
+        @Volatile
+        private var cachedDiscoveredAtMs: Long = 0L
         private val FALLBACK_INVIDIOUS_INSTANCES = listOf(
             "https://inv.nadeko.net",
             "https://yewtu.be",
