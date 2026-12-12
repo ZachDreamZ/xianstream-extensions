@@ -18,6 +18,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * PeerTube Open Animation extension for XianStream (libVersion 2.0).
@@ -49,14 +52,16 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
         query: String,
         filters: FilterList,
     ): MangasPage {
-        val q = URLEncoder.encode(query.trim(), "UTF-8")
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return getPopularManga(page)
+        val q = URLEncoder.encode(trimmed, "UTF-8")
         return fetchVideos(endpoint = "/api/v1/search/videos?search=$q&nsfw=false", page = page)
     }
 
     private suspend fun fetchVideos(endpoint: String, page: Int): MangasPage = withContext(Dispatchers.IO) {
         val start = (page - 1) * PAGE_SIZE
         val apiUrl = "$baseUrl$endpoint&start=$start&count=$PAGE_SIZE"
-        val root = JSONObject(executeText(apiUrl))
+        val root = parseJsonObject(executeText(apiUrl))
         val total = root.optInt("total", 0)
         val data = root.optJSONArray("data")
 
@@ -91,7 +96,7 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
         fetchChapters: Boolean,
     ): SMangaUpdate = withContext(Dispatchers.IO) {
         val uuid = manga.url.removePrefix("/videos/").trim()
-        val obj = JSONObject(executeText("$baseUrl/api/v1/videos/$uuid"))
+        val obj = parseJsonObject(executeText("$baseUrl/api/v1/videos/$uuid"))
 
         val updatedManga = if (fetchDetails) {
             val thumbPath = obj.optString("thumbnailPath")
@@ -101,7 +106,7 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
                 author = obj.optJSONObject("channel")?.optString("displayName", "PeerTube") ?: "PeerTube"
                 description = obj.optString("description", manga.description ?: "")
                 thumbnail_url = if (thumbPath.isNotBlank()) "$baseUrl$thumbPath" else manga.thumbnail_url
-                genre = "PeerTube, Open Animation"
+                genre = extractGenres(obj).ifBlank { "PeerTube, Open Animation" }
                 status = SManga.COMPLETED
                 initialized = true
             }
@@ -116,6 +121,7 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
                     name = obj.optString("name", "Watch Video")
                     chapter_number = 1f
                     scanlator = "PeerTube Direct"
+                    date_upload = parseIsoDate(obj.optString("publishedAt"))
                 },
             )
         } else {
@@ -133,11 +139,11 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
 
     override suspend fun getVideoList(chapter: SChapter): List<Video> = withContext(Dispatchers.IO) {
         val uuid = chapter.url.trim()
-        val obj = JSONObject(executeText("$baseUrl/api/v1/videos/$uuid"))
+        val obj = parseJsonObject(executeText("$baseUrl/api/v1/videos/$uuid"))
 
         val subs = mutableListOf<SubtitleTrack>()
         runCatching {
-            val capRoot = JSONObject(executeText("$baseUrl/api/v1/videos/$uuid/captions"))
+            val capRoot = parseJsonObject(executeText("$baseUrl/api/v1/videos/$uuid/captions"))
             val capArr = capRoot.optJSONArray("data")
             if (capArr != null) {
                 for (i in 0 until capArr.length()) {
@@ -167,6 +173,25 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
                             subtitleTracks = subs,
                         ),
                     )
+                }
+                val plFiles = pl.optJSONArray("files")
+                if (plFiles != null) {
+                    for (j in 0 until plFiles.length()) {
+                        val f = plFiles.optJSONObject(j) ?: continue
+                        val fileUrl = f.optString("fileUrl").ifBlank { f.optString("fileDownloadUrl") }
+                        val res = f.optJSONObject("resolution")?.optString("label", "MP4") ?: "MP4"
+                        if (fileUrl.isNotBlank()) {
+                            videos.add(
+                                Video(
+                                    url = fileUrl,
+                                    quality = "$res Direct MP4",
+                                    videoUrl = fileUrl,
+                                    headers = headers,
+                                    subtitleTracks = subs,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -203,6 +228,46 @@ class PeerTubeAnimationSource : HttpSource(), ConfigurableSource, VideoSource {
             summary = "Any public PeerTube v1 API instance (HTTPS)"
             setDefaultValue(DEFAULT_INSTANCE)
         }.also(screen::addPreference)
+    }
+
+    private fun parseJsonObject(raw: String): JSONObject =
+        if (raw.isNotBlank() && raw.trimStart().startsWith("{")) {
+            runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        } else {
+            JSONObject()
+        }
+
+    private fun extractGenres(obj: JSONObject): String {
+        val tags = mutableListOf<String>()
+        val category = obj.optJSONObject("category")?.optString("label").orEmpty().trim()
+        if (category.isNotBlank()) tags += category
+        val arr = obj.optJSONArray("tags")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val t = arr.optString(i).trim()
+                if (t.isNotBlank()) tags += t
+            }
+        }
+        return tags.distinct().take(8).joinToString(", ")
+    }
+
+    private fun parseIsoDate(iso: String): Long {
+        val text = iso.trim()
+        if (text.isBlank()) return 0L
+        for (pattern in listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd",
+        )) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(text)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return 0L
     }
 
     private fun executeText(url: String): String = executeResilient(url)

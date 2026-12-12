@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.model.Video
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Headers
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,9 +42,9 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
 
     override suspend fun getLatestUpdates(page: Int): MangasPage = withContext(Dispatchers.IO) {
         if (page <= 1) {
-            val root = JSONObject(executeText("$baseUrl/api/home"))
+            val root = parseJsonObject(executeText("$baseUrl/api/home"))
             val latest = root.optJSONArray("donghuaLatest") ?: JSONArray()
-            MangasPage(parseSeriesArray(latest), hasNextPage = true)
+            MangasPage(parseSeriesArray(latest), hasNextPage = latest.length() > 0)
         } else {
             seriesPage(page - 1)
         }
@@ -56,7 +57,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
     ): MangasPage = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext seriesPage(page)
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val root = JSONObject(executeText("$baseUrl/api/series?search=$encoded&page=$page&limit=$PAGE_SIZE"))
+        val root = parseJsonObject(executeText("$baseUrl/api/series?search=$encoded&page=$page&limit=$PAGE_SIZE"))
         MangasPage(parseSeriesArray(root.optJSONArray("data") ?: JSONArray()), hasNextPage = hasNext(root, page))
     }
 
@@ -68,7 +69,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
     ): SMangaUpdate = withContext(Dispatchers.IO) {
         if (!fetchDetails && !fetchChapters) return@withContext SMangaUpdate(manga, chapters)
         val slug = seriesSlug(manga.url)
-        val root = JSONObject(executeText("$baseUrl/api/series/$slug"))
+        val root = parseJsonObject(executeText("$baseUrl/api/series/$slug"))
         val series = root.optJSONObject("series") ?: root
 
         val updatedManga = if (fetchDetails) parseDetails(series, manga) else manga
@@ -88,7 +89,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
 
         val videos = mutableListOf<Video>()
         runCatching {
-            val root = JSONObject(executeText("$baseUrl/api/watch/$slug/$number/token"))
+            val root = parseJsonObject(executeText("$baseUrl/api/watch/$slug/$number/token"))
             val sources = root.optJSONObject("sources") ?: JSONObject()
             val embeds = linkedMapOf<String, String>()
             for (server in sources.keys()) {
@@ -148,7 +149,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
     // ------------------------------------------------------------------ listings
 
     private fun seriesPage(page: Int): MangasPage {
-        val root = JSONObject(executeText("$baseUrl/api/series?page=$page&limit=$PAGE_SIZE"))
+        val root = parseJsonObject(executeText("$baseUrl/api/series?page=$page&limit=$PAGE_SIZE"))
         return MangasPage(
             parseSeriesArray(root.optJSONArray("data") ?: JSONArray()),
             hasNextPage = hasNext(root, page),
@@ -201,16 +202,20 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
         val chapters = mutableListOf<SChapter>()
         for (i in 0 until episodes.length()) {
             val item = episodes.optJSONObject(i) ?: continue
-            val num = item.optInt("num", item.optInt("number", -1))
-            if (num <= 0) continue
+            val rawNum = item.optString("num").ifBlank { item.optString("number") }.trim()
+            val numVal = rawNum.toFloatOrNull() ?: item.optDouble("num", item.optDouble("number", -1.0)).toFloat()
+            if (numVal < 0f) continue
+            val urlNum = rawNum.ifBlank {
+                if (numVal == numVal.toInt().toFloat()) numVal.toInt().toString() else numVal.toString()
+            }
             val title = cleanText(item.optString("title"))
             val dateText = listOf("aired_at", "release_date", "air_date", "date")
                 .firstNotNullOfOrNull { key -> item.optString(key).ifBlank { null } }
                 .orEmpty()
             chapters += SChapter.create().apply {
-                url = "/watch/$slug/$num"
-                name = title.ifBlank { "Episode $num" }
-                chapter_number = num.toFloat()
+                url = "/watch/$slug/$urlNum"
+                name = title.ifBlank { "Episode $urlNum" }
+                chapter_number = numVal
                 date_upload = parseIsoDate(dateText)
             }
         }
@@ -239,52 +244,62 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
 
     // ------------------------------------------------------------------ playback
 
+    private fun parseJsonObject(raw: String): JSONObject =
+        if (raw.isNotBlank() && raw.trimStart().startsWith("{")) {
+            runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        } else {
+            JSONObject()
+        }
+
+    private fun dailymotionHeaders(): Headers = headers.newBuilder()
+        .set("Referer", "https://www.dailymotion.com/")
+        .set("Origin", "https://www.dailymotion.com")
+        .build()
+
     private fun resolveDailymotion(accessId: String, prefix: String): List<Video> {
-        val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
-        val root = JSONObject(payload)
+        val root = parseJsonObject(executeText("https://www.dailymotion.com/player/metadata/video/$accessId"))
+        val qualities = root.optJSONObject("qualities") ?: return emptyList()
         val subtitles = parseSubtitles(root)
+        val dmHeaders = dailymotionHeaders()
         val videos = mutableListOf<Video>()
+        val seen = mutableSetOf<String>()
         val labelPrefix = prefix.ifBlank { null }?.let { "$it • " } ?: ""
 
-        val auto = root.optJSONObject("qualities")?.optJSONArray("auto")
+        val auto = qualities.optJSONArray("auto")
         if (auto != null && auto.length() > 0) {
             val item = auto.optJSONObject(0)
             val streamUrl = item?.optString("url").orEmpty().trim()
-            if (streamUrl.isNotBlank()) {
+            if (streamUrl.isNotBlank() && seen.add(streamUrl)) {
                 videos += Video(
                     url = streamUrl,
                     quality = "${labelPrefix}Auto HLS",
                     videoUrl = streamUrl,
+                    headers = dmHeaders,
                     subtitleTracks = subtitles,
                 )
             }
         }
 
-        if (videos.isEmpty()) {
-            val qualities = root.optJSONObject("qualities")
-            if (qualities != null) {
-                val candidates = mutableListOf<Pair<Int, String>>()
-                val seen = mutableSetOf<String>()
-                for (key in qualities.keys()) {
-                    if (key == "auto") continue
-                    val height = key.toIntOrNull() ?: 0
-                    val arr = qualities.optJSONArray(key) ?: continue
-                    for (i in 0 until arr.length()) {
-                        val item = arr.optJSONObject(i) ?: continue
-                        val streamUrl = item.optString("url").trim()
-                        if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
-                        candidates += height to streamUrl
-                    }
-                }
-                candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
-                    videos += Video(
-                        url = streamUrl,
-                        quality = if (height > 0) "${labelPrefix}${height}p" else "${labelPrefix}Video",
-                        videoUrl = streamUrl,
-                        subtitleTracks = subtitles,
-                    )
-                }
+        val candidates = mutableListOf<Pair<Int, String>>()
+        for (key in qualities.keys()) {
+            if (key == "auto") continue
+            val height = key.toIntOrNull() ?: 0
+            val arr = qualities.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val streamUrl = item.optString("url").trim()
+                if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
+                candidates += height to streamUrl
             }
+        }
+        candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
+            videos += Video(
+                url = streamUrl,
+                quality = if (height > 0) "${labelPrefix}${height}p" else "${labelPrefix}Video",
+                videoUrl = streamUrl,
+                headers = dmHeaders,
+                subtitleTracks = subtitles,
+            )
         }
         return videos
     }

@@ -22,6 +22,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Universal RSS / MRSS / Atom / JSON Feed v1.1 Video Extension for XianStream (libVersion 2.0).
@@ -146,7 +147,13 @@ class RssJsonVideoSource : HttpSource(), ConfigurableSource, VideoSource {
         val subUrl = parts.getOrNull(1)?.trim().orEmpty()
         if (streamUrl.isBlank()) return emptyList()
 
-        val subs = if (subUrl.isNotBlank()) listOf(SubtitleTrack(subUrl, "Subtitles")) else emptyList()
+        val subs = subUrl.split(";;")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .mapIndexed { idx, u ->
+                val lbl = u.substringAfterLast('/').substringBefore('?').substringBeforeLast('.').ifBlank { "Subtitle ${idx + 1}" }
+                SubtitleTrack(u, lbl)
+            }
         val label = when {
             streamUrl.contains(".m3u8", ignoreCase = true) -> "HLS Stream (Original)"
             streamUrl.contains(".mpd", ignoreCase = true) -> "DASH Stream (Original)"
@@ -233,7 +240,7 @@ class RssJsonVideoSource : HttpSource(), ConfigurableSource, VideoSource {
         return ""
     }
 
-    private fun parseJsonFeed(text: String): ParsedFeed {
+    private fun parseJsonFeed(text: String): ParsedFeed = runCatching {
         val root = JSONObject(text)
         val title = root.optString("title")
         val desc = root.optString("description")
@@ -245,28 +252,35 @@ class RssJsonVideoSource : HttpSource(), ConfigurableSource, VideoSource {
                 val obj = items.optJSONObject(i) ?: continue
                 val epTitle = obj.optString("title", "Episode ${i + 1}")
                 var videoUrl = obj.optString("video_url").ifBlank { obj.optString("url") }
-                var subUrl = ""
+                val subUrls = mutableListOf<String>()
                 val attachments = obj.optJSONArray("attachments")
                 if (attachments != null) {
                     for (j in 0 until attachments.length()) {
                         val att = attachments.optJSONObject(j) ?: continue
-                        val attUrl = att.optString("url")
-                        val mime = att.optString("mime_type")
+                        val attUrl = att.optString("url").trim()
+                        val cleanPath = attUrl.substringBefore('?').lowercase()
+                        val mime = att.optString("mime_type").lowercase()
                         when {
-                            mime.startsWith("video/") || attUrl.endsWith(".mp4") || attUrl.endsWith(".m3u8") || attUrl.endsWith(".mkv") ->
+                            mime.startsWith("video/") || mime.contains("mpegurl") ||
+                                cleanPath.endsWith(".mp4") || cleanPath.endsWith(".m3u8") ||
+                                cleanPath.endsWith(".mkv") || cleanPath.endsWith(".webm") ->
                                 videoUrl = attUrl
-                            attUrl.endsWith(".vtt") || attUrl.endsWith(".srt") || attUrl.endsWith(".ass") ->
-                                subUrl = attUrl
+                            cleanPath.endsWith(".vtt") || cleanPath.endsWith(".srt") ||
+                                cleanPath.endsWith(".ass") || cleanPath.endsWith(".ssa") ->
+                                subUrls.add(attUrl)
                         }
                     }
                 }
+                val pubDate = parseFeedDate(
+                    obj.optString("date_published").ifBlank { obj.optString("date_modified") },
+                )
                 if (videoUrl.isNotBlank()) {
-                    episodes.add(FeedEpisode(epTitle, videoUrl, subUrl, 0L))
+                    episodes.add(FeedEpisode(epTitle, videoUrl, subUrls.distinct().joinToString(";;"), pubDate))
                 }
             }
         }
-        return ParsedFeed(title, desc, icon, episodes)
-    }
+        ParsedFeed(title, desc, icon, episodes)
+    }.getOrElse { ParsedFeed("", "", null, emptyList()) }
 
     private fun parseRssFeed(xml: String): ParsedFeed {
         if (xml.isBlank()) return ParsedFeed("", "", null, emptyList())
@@ -304,26 +318,42 @@ class RssJsonVideoSource : HttpSource(), ConfigurableSource, VideoSource {
                         val d = parser.nextText().trim()
                         if (!inItem && feedDesc.isBlank()) feedDesc = d
                     }
-                    "itunes:image" -> {
+                    "itunes:image", "media:thumbnail" -> {
                         val href = parser.getAttributeValue(null, "href")
-                        if (!inItem && feedCover == null && !href.isNullOrBlank()) feedCover = href
+                            ?: parser.getAttributeValue(null, "url")
+                        if (feedCover == null && !href.isNullOrBlank()) feedCover = href
+                    }
+                    "link" -> if (inItem) {
+                        val rel = parser.getAttributeValue(null, "rel").orEmpty()
+                        val href = parser.getAttributeValue(null, "href").orEmpty().trim()
+                        val type = parser.getAttributeValue(null, "type").orEmpty().lowercase()
+                        val clean = href.substringBefore('?').lowercase()
+                        if (href.isNotBlank() && (rel.equals("enclosure", ignoreCase = true) || type.startsWith("video/") || clean.endsWith(".mp4") || clean.endsWith(".m3u8") || clean.endsWith(".mkv"))) {
+                            if (itemUrl.isBlank() || type.startsWith("video/")) itemUrl = href
+                        }
                     }
                     "enclosure", "media:content" -> if (inItem) {
-                        val u = parser.getAttributeValue(null, "url").orEmpty()
-                        val type = parser.getAttributeValue(null, "type").orEmpty()
+                        val u = parser.getAttributeValue(null, "url").orEmpty().trim()
+                        val type = parser.getAttributeValue(null, "type").orEmpty().lowercase()
+                        val clean = u.substringBefore('?').lowercase()
                         if (u.isNotBlank()) {
-                            if (type.startsWith("video/") || u.endsWith(".mp4") || u.endsWith(".m3u8") || u.endsWith(".mkv") || itemUrl.isBlank()) {
+                            if (type.startsWith("video/") || type.contains("mpegurl") ||
+                                clean.endsWith(".mp4") || clean.endsWith(".m3u8") ||
+                                clean.endsWith(".mkv") || clean.endsWith(".webm") || itemUrl.isBlank()
+                            ) {
                                 itemUrl = u
                             }
                         }
                     }
                     "media:subTitle", "podcast:transcript" -> if (inItem) {
-                        val u = parser.getAttributeValue(null, "href")
-                            ?: parser.getAttributeValue(null, "url").orEmpty()
-                        if (u.isNotBlank()) itemSub = u
+                        val u = (parser.getAttributeValue(null, "href")
+                            ?: parser.getAttributeValue(null, "url").orEmpty()).trim()
+                        if (u.isNotBlank()) {
+                            itemSub = if (itemSub.isBlank()) u else "$itemSub;;$u"
+                        }
                     }
-                    "pubDate" -> if (inItem) {
-                        itemDate = parseRfc822(parser.nextText().trim())
+                    "pubDate", "published", "updated" -> if (inItem && itemDate == 0L) {
+                        itemDate = parseFeedDate(parser.nextText().trim())
                     }
                 }
                 XmlPullParser.END_TAG -> if ((parser.name == "item" || parser.name == "entry") && inItem) {
@@ -338,9 +368,27 @@ class RssJsonVideoSource : HttpSource(), ConfigurableSource, VideoSource {
         return ParsedFeed(feedTitle, feedDesc, feedCover, episodes)
     }
 
-    private fun parseRfc822(raw: String): Long = runCatching {
-        SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US).parse(raw)?.time ?: 0L
-    }.getOrDefault(0L)
+    private fun parseFeedDate(raw: String): Long {
+        val text = raw.trim()
+        if (text.isBlank()) return 0L
+        for (pattern in listOf(
+            "EEE, dd MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd",
+        )) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(text)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return 0L
+    }
 
     private data class FeedSpec(val title: String, val url: String)
     private data class FeedEpisode(
