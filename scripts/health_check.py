@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Static manifest/index integrity check + live endpoint health probe for XianStream extensions."""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+
+DEFAULT_UA = "XianStream-HealthCheck/2.0 (Android; +https://github.com/ZachDreamZ/xianstream-extensions)"
+
+ANIMESTREAM_SITES = {
+    "anime4i": "https://anime4i.com",
+    "donghuastream": "https://donghuastream.org",
+    "lucifer-donghua": "https://luciferdonghua.in",
+    "misterdonghua": "https://misterdonghua.com",
+}
+
+SELF_HOSTED_OR_CUSTOM = {
+    "jellyfin-emby",
+    "m3u-playlist",
+    "plex-donghua",
+    "rss-video-feed",
+    "webdav-nas",
+}
+
+DM_REGEX = re.compile(
+    r"(?:geo\.dailymotion\.com/player/[^\"'']*?[?&]video=|dailymotion\.com/(?:embed/)?video/|player\.dailymotion\.com/[^\"'']*?[?&]video=)([A-Za-z0-9]+)",
+    re.IGNORECASE,
+)
+
+
+@dataclass
+class ProbeResult:
+    ext_id: str
+    status: str  # OK, WARN, FAIL, SKIP
+    latency_ms: int
+    detail: str
+
+
+def fetch_text(url: str, ua: str, timeout: int = 12) -> tuple[int, str]:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": ua,
+            "Accept": "text/html,application/json,application/xml;q=0.9,*/*;q=0.8",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+        return resp.status, raw.decode("utf-8", errors="replace")
+
+
+def check_static_manifests(root: Path) -> list[str]:
+    errors: list[str] = []
+    manifests_dir = root / "manifests"
+    index_path = root / "index.min.json"
+    apk_dir = root / "apk"
+
+    if not index_path.exists():
+        errors.append("Missing index.min.json")
+        return errors
+
+    index_entries = {e.get("pkg"): e for e in json.loads(index_path.read_text(encoding="utf-8"))}
+
+    for manifest_file in sorted(manifests_dir.glob("*.json")):
+        ext_id = manifest_file.stem
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+        pkg = data.get("pkg", "")
+        version = str(data.get("version", ""))
+        code = int(data.get("code", -1))
+        apk = str(data.get("apk", ""))
+
+        gradle_file = root / "extensions" / ext_id / "build.gradle.kts"
+        if not gradle_file.exists():
+            errors.append(f"{ext_id}: missing {gradle_file.relative_to(root)}")
+        else:
+            gradle_text = gradle_file.read_text(encoding="utf-8")
+            if f'versionName = "{version}"' not in gradle_text:
+                errors.append(f"{ext_id}: build.gradle.kts versionName != {version}")
+            if f"versionCode = {code}" not in gradle_text:
+                errors.append(f"{ext_id}: build.gradle.kts versionCode != {code}")
+
+        if apk_dir.is_dir() and not (apk_dir / apk).exists():
+            errors.append(f"{ext_id}: missing staged APK apk/{apk}")
+
+        idx_entry = index_entries.get(pkg)
+        if not idx_entry:
+            errors.append(f"{ext_id}: missing from index.min.json ({pkg})")
+        elif idx_entry.get("version") != version or idx_entry.get("apk") != apk:
+            errors.append(f"{ext_id}: index.min.json out of sync with manifest")
+
+    return errors
+
+
+def probe_animestream(ext_id: str, base_url: str, ua: str) -> ProbeResult:
+    import time
+
+    t0 = time.monotonic()
+    try:
+        code, html = fetch_text(f"{base_url}/anime/?status=&type=&order=popular", ua)
+        anchor_tags = re.findall(r"""<a\s+[^>]*itemprop=["']url["'][^>]*>""", html, re.I)
+        anime_cards = []
+        for tag in anchor_tags:
+            m = re.search(r"""\bhref=["']([^"']+)["']""", tag, re.I)
+            if m and "/anime/" in m.group(1):
+                anime_cards.append(m.group(1))
+        if not anime_cards:
+            return ProbeResult(ext_id, "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, 0 series cards matched")
+
+        first_series = anime_cards[0] if anime_cards[0].startswith("http") else f"{base_url}{anime_cards[0]}"
+        _, s_html = fetch_text(first_series, ua)
+        ep_links = re.findall(r"""<a\s+[^>]*href=["']([^"']+)["']""", s_html, re.I)
+        ep_candidates = [u for u in ep_links if "-episode-" in u or "-ep-" in u]
+        dm_note = ""
+        if ep_candidates:
+            ep_url = ep_candidates[0] if ep_candidates[0].startswith("http") else f"{base_url}{ep_candidates[0]}"
+            _, e_html = fetch_text(ep_url, ua)
+            dm_ids = DM_REGEX.findall(e_html)
+            if dm_ids:
+                dm_note = f", DM:{dm_ids[0]}"
+            elif "<iframe" in e_html.lower():
+                dm_note = ", iframe mirror"
+        return ProbeResult(
+            ext_id,
+            "OK",
+            int((time.monotonic() - t0) * 1000),
+            f"HTTP {code}, {len(anime_cards)} cards, {len(ep_candidates)} eps{dm_note}",
+        )
+    except urllib.error.HTTPError as exc:
+        status = "WARN" if exc.code in (403, 429, 503, 525) else "FAIL"
+        return ProbeResult(ext_id, status, int((time.monotonic() - t0) * 1000), f"HTTP {exc.code} ({exc.reason})")
+    except Exception as exc:
+        return ProbeResult(ext_id, "FAIL", int((time.monotonic() - t0) * 1000), str(exc)[:80])
+
+
+def probe_extension(ext_id: str, ua: str) -> ProbeResult:
+    import time
+
+    if ext_id in SELF_HOSTED_OR_CUSTOM:
+        return ProbeResult(ext_id, "SKIP", 0, "Self-hosted / user-configured URL")
+
+    if ext_id in ANIMESTREAM_SITES:
+        return probe_animestream(ext_id, ANIMESTREAM_SITES[ext_id], ua)
+
+    t0 = time.monotonic()
+    try:
+        if ext_id == "mydonghua":
+            code, body = fetch_text("https://mydonghua.com/wp-json/wp/v2/anime?per_page=3&_fields=id,link", ua)
+            arr = json.loads(body)
+            return ProbeResult(ext_id, "OK" if isinstance(arr, list) and arr else "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(arr)} WP REST items")
+
+        if ext_id == "donghuakai":
+            code, body = fetch_text("https://donghuakai.com/api/series?page=1&limit=5", ua)
+            data = json.loads(body).get("data", [])
+            return ProbeResult(ext_id, "OK" if data else "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(data)} API series")
+
+        if ext_id == "internet-archive":
+            code, body = fetch_text(
+                "https://archive.org/advancedsearch.php?q=mediatype:movies+AND+subject:animation&fl[]=identifier&rows=3&output=json",
+                ua,
+            )
+            docs = json.loads(body).get("response", {}).get("docs", [])
+            return ProbeResult(ext_id, "OK" if docs else "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(docs)} archive docs")
+
+        if ext_id == "peertube-animation":
+            code, body = fetch_text("https://peertube.tv/api/v1/videos?sort=-views&nsfw=false&count=3", ua)
+            data = json.loads(body).get("data", [])
+            return ProbeResult(ext_id, "OK" if data else "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(data)} PeerTube videos")
+
+        if ext_id == "youtube-donghua":
+            code, xml = fetch_text("https://www.youtube.com/feeds/videos.xml?channel_id=UCQFyMGc6h30NMCd6HCk0ZPA", ua)
+            entries = re.findall(r"<yt:videoId>([^<]+)</yt:videoId>", xml)
+            return ProbeResult(ext_id, "OK" if entries else "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(entries)} Atom video entries")
+
+        return ProbeResult(ext_id, "SKIP", 0, "No probe defined")
+    except urllib.error.HTTPError as exc:
+        status = "WARN" if exc.code in (403, 429, 503, 525) else "FAIL"
+        return ProbeResult(ext_id, status, int((time.monotonic() - t0) * 1000), f"HTTP {exc.code} ({exc.reason})")
+    except Exception as exc:
+        return ProbeResult(ext_id, "FAIL", int((time.monotonic() - t0) * 1000), str(exc)[:80])
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Verify XianStream extension manifests and probe live endpoints.")
+    parser.add_argument("--user-agent", default=DEFAULT_UA, help="HTTP User-Agent for live probes")
+    parser.add_argument("--static-only", action="store_true", help="Run only manifest/index/APK checks")
+    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any live probe returns FAIL")
+    parser.add_argument("--json", dest="json_out", help="Optional path to write JSON report")
+    args = parser.parse_args()
+
+    root = Path(__file__).resolve().parent.parent
+    static_errors = check_static_manifests(root)
+    ext_ids = sorted(p.stem for p in (root / "manifests").glob("*.json"))
+
+    results: list[ProbeResult] = []
+    if not args.static_only:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            futs = [pool.submit(probe_extension, eid, args.user_agent) for eid in ext_ids]
+            for fut in futs:
+                results.append(fut.result())
+        results.sort(key=lambda r: r.ext_id)
+
+    lines = ["## XianStream Extensions Health Check", ""]
+    if static_errors:
+        lines.append("### Static Manifest & Index Errors")
+        for err in static_errors:
+            lines.append(f"- ❌ {err}")
+        lines.append("")
+    else:
+        lines.append(f"- ✅ Static verification passed for all {len(ext_ids)} extension manifests, Gradle configs, APKs, and `index.min.json`.")
+        lines.append("")
+
+    if results:
+        lines.extend([
+            "| Extension | Status | Latency | Details |",
+            "|---|---|---:|---|",
+        ])
+        icon = {"OK": "✅ OK", "WARN": "⚠️ WARN", "FAIL": "❌ FAIL", "SKIP": "⏭️ SKIP"}
+        for r in results:
+            lat = f"{r.latency_ms} ms" if r.latency_ms > 0 else "—"
+            lines.append(f"| `{r.ext_id}` | {icon.get(r.status, r.status)} | {lat} | {r.detail} |")
+
+    report = "\n".join(lines) + "\n"
+    print(report)
+
+    summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_file:
+        with open(summary_file, "a", encoding="utf-8") as fp:
+            fp.write(report)
+
+    if args.json_out:
+        payload = {
+            "static_errors": static_errors,
+            "probes": [r.__dict__ for r in results],
+        }
+        Path(args.json_out).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    if static_errors:
+        return 1
+    if args.strict and any(r.status == "FAIL" for r in results):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
