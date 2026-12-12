@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.model.Video
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Headers
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -34,13 +35,8 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
     override val supportsLatest: Boolean = true
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
-        listing(
-            if (page <= 1) {
-                "$baseUrl/anime/?status=&type=&order=popular"
-            } else {
-                "$baseUrl/anime/page/$page/"
-            },
-        )
+        val path = if (page <= 1) "$baseUrl/anime/" else "$baseUrl/anime/page/$page/"
+        listing("$path?status=&type=&order=popular")
     }
 
     override suspend fun getLatestUpdates(page: Int): MangasPage = withContext(Dispatchers.IO) {
@@ -56,9 +52,11 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
         if (query.isBlank()) {
             return@withContext listing(if (page <= 1) "$baseUrl/anime/" else "$baseUrl/anime/page/$page/")
         }
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val html = executeText("$baseUrl/?s=$encoded")
-        MangasPage(parseCards(html), hasNextPage = false)
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val searchUrl = if (page <= 1) "$baseUrl/?s=$encoded" else "$baseUrl/page/$page/?s=$encoded"
+        val html = executeText(searchUrl)
+        val cards = parseCards(html)
+        MangasPage(cards, hasNextPage = cards.isNotEmpty() && NEXT_LINK.containsMatchIn(html))
     }
 
     override suspend fun getMangaUpdate(
@@ -102,11 +100,12 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
             }
         }
         if (videos.isEmpty()) {
-            val embed = embedUrls(expanded).firstOrNull()
-            if (embed != null) {
+            embedUrls(expanded).take(3).forEachIndexed { idx, embed ->
+                val hostLabel = embedHostLabel(embed)
+                val suffix = if (idx == 0) "" else " #${idx + 1}"
                 videos += Video(
                     url = embed,
-                    quality = "External Embed (WebView)",
+                    quality = "$hostLabel Embed$suffix (WebView)",
                     videoUrl = embed,
                     headers = headers,
                 )
@@ -298,53 +297,66 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
         return ids.toList()
     }
 
+    private fun dailymotionHeaders(): Headers = headers.newBuilder()
+        .set("Referer", "https://www.dailymotion.com/")
+        .set("Origin", "https://www.dailymotion.com")
+        .build()
+
     private fun resolveDailymotion(accessId: String): List<Video> {
         val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
+        if (payload.isBlank() || !payload.trimStart().startsWith("{")) return emptyList()
         val root = JSONObject(payload)
         val subtitles = parseSubtitles(root)
+        val dmHeaders = dailymotionHeaders()
         val videos = mutableListOf<Video>()
+        val seen = mutableSetOf<String>()
 
-        val auto = root.optJSONObject("qualities")?.optJSONArray("auto")
+        val qualities = root.optJSONObject("qualities") ?: return videos
+        val auto = qualities.optJSONArray("auto")
         if (auto != null && auto.length() > 0) {
             val item = auto.optJSONObject(0)
-            val url = item?.optString("url").orEmpty()
-            if (url.isNotBlank()) {
+            val url = item?.optString("url").orEmpty().trim()
+            if (url.isNotBlank() && seen.add(url)) {
                 videos += Video(
                     url = url,
                     quality = "Auto HLS",
                     videoUrl = url,
+                    headers = dmHeaders,
                     subtitleTracks = subtitles,
                 )
             }
         }
 
-        if (videos.isEmpty()) {
-            val qualities = root.optJSONObject("qualities")
-            if (qualities != null) {
-                val candidates = mutableListOf<Pair<Int, String>>()
-                val seen = mutableSetOf<String>()
-                for (key in qualities.keys()) {
-                    if (key == "auto") continue
-                    val height = key.toIntOrNull() ?: 0
-                    val arr = qualities.optJSONArray(key) ?: continue
-                    for (i in 0 until arr.length()) {
-                        val item = arr.optJSONObject(i) ?: continue
-                        val streamUrl = item.optString("url").trim()
-                        if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
-                        candidates += height to streamUrl
-                    }
-                }
-                candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
-                    videos += Video(
-                        url = streamUrl,
-                        quality = if (height > 0) "${height}p" else "Video",
-                        videoUrl = streamUrl,
-                        subtitleTracks = subtitles,
-                    )
-                }
+        val candidates = mutableListOf<Pair<Int, String>>()
+        for (key in qualities.keys()) {
+            if (key == "auto") continue
+            val height = key.toIntOrNull() ?: 0
+            val arr = qualities.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val streamUrl = item.optString("url").trim()
+                if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
+                candidates += height to streamUrl
             }
         }
+        candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
+            videos += Video(
+                url = streamUrl,
+                quality = if (height > 0) "${height}p" else "Video",
+                videoUrl = streamUrl,
+                headers = dmHeaders,
+                subtitleTracks = subtitles,
+            )
+        }
         return videos
+    }
+
+    private fun embedHostLabel(url: String): String = when {
+        url.contains("dailymotion", ignoreCase = true) -> "Dailymotion"
+        url.contains("rumble", ignoreCase = true) -> "Rumble"
+        url.contains("ok.ru", ignoreCase = true) -> "OK.ru"
+        url.contains("youtube", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true) -> "YouTube"
+        else -> url.substringAfter("://").substringBefore('/').removePrefix("www.").ifBlank { "External" }
     }
 
     private fun parseSubtitles(root: JSONObject): List<SubtitleTrack> {
@@ -482,14 +494,26 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
 
     private fun firstImage(block: String): String? {
         for (match in IMG_TAG.findAll(block)) {
-            val src = attr(match.value, "data-src") ?: attr(match.value, "src") ?: continue
-            if (src.startsWith("http")) return src
+            val candidates = listOf(
+                attr(match.value, "data-litespeed-src"),
+                attr(match.value, "data-lazy-src"),
+                attr(match.value, "data-src"),
+                attr(match.value, "src"),
+            )
+            for (raw in candidates) {
+                val src = raw?.trim().orEmpty()
+                if (src.isBlank() || src.startsWith("data:", ignoreCase = true)) continue
+                if (src.startsWith("//")) return "https:$src"
+                if (src.startsWith("http://", ignoreCase = true) || src.startsWith("https://", ignoreCase = true)) {
+                    return src
+                }
+            }
         }
         return null
     }
 
     private fun metaContent(html: String, key: String): String? {
-        val tag = Regex("""<meta[^>]+(?:property|name)="$key"[^>]*>""", RegexOption.IGNORE_CASE)
+        val tag = Regex("""<meta[^>]+(?:property|name)=["']$key["'][^>]*>""", RegexOption.IGNORE_CASE)
             .find(html)?.value ?: return null
         return attr(tag, "content")
     }
@@ -563,7 +587,7 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
     companion object {
         private const val PAGE_SIZE = 20
 
-        private val NEXT_LINK = Regex("""rel="next"""", RegexOption.IGNORE_CASE)
+        private val NEXT_LINK = Regex("""rel=["']next["']""", RegexOption.IGNORE_CASE)
         private val ITEMPROP_URL_ANCHOR =
             Regex("""<a\s+[^>]*itemprop=["']url["'][^>]*>""", RegexOption.IGNORE_CASE)
         private val IMG_TAG = Regex("""<img\s+[^>]*>""", RegexOption.IGNORE_CASE)
@@ -572,15 +596,15 @@ class MisterDonghuaSource : HttpSource(), VideoSource {
         private val MIRROR_OPTION = Regex("""<option[^>]+value=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
         private val H1_TITLE = Regex(
-            """<h1[^>]*class="[^"]*entry-title[^"]*"[^>]*>(.*?)</h1>""",
+            """<h1[^>]*class=["'][^"']*entry-title[^"']*["'][^>]*>(.*?)</h1>""",
             RegexOption.DOT_MATCHES_ALL,
         )
         private val DESC_BLOCK = Regex(
-            """<div class="desc"[^>]*>(.*?)</div>""",
+            """<div[^>]*class=["'][^"']*\bdesc\b[^"']*["'][^>]*>(.*?)</div>""",
             RegexOption.DOT_MATCHES_ALL,
         )
         private val GENXED_BLOCK = Regex(
-            """<div class="genxed"[^>]*>(.*?)</div>""",
+            """<div[^>]*class=["'][^"']*\bgenxed\b[^"']*["'][^>]*>(.*?)</div>""",
             RegexOption.DOT_MATCHES_ALL,
         )
         private val GENRE_LINK = Regex("""<a[^>]*>([^<]+)</a>""", RegexOption.IGNORE_CASE)
