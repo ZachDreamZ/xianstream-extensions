@@ -11,8 +11,8 @@ android {
         applicationId = "app.xianstream.extension.all.jellyfinemby"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.0.6"
+        versionCode = 9
+        versionName = "2.0.9"
     }
 
     signingConfigs {

@@ -1,10 +1,10 @@
 {
   "name": "XianStream: MyDonghua",
   "pkg": "app.xianstream.extension.all.mydonghua",
-  "apk": "xianstream-all.mydonghua-v2.0.6.apk",
+  "apk": "xianstream-all.mydonghua-v2.0.9.apk",
   "lang": "en",
-  "code": 6,
-  "version": "2.0.6",
+  "code": 9,
+  "version": "2.0.9",
   "nsfw": 0,
   "sources": [
     {

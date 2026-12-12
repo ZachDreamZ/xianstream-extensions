@@ -32,10 +32,10 @@ only use APIs the stub/app actually provide.
   all 14 extensions load. The app's `source-api` signatures
   (`Source`, `VideoSource.getVideoList`, `SManga`/`SChapter`/`Video`/
   `SubtitleTrack`) match the stub in this repo exactly.
-  Synced and verified against app **v0.21.3.31** (`bef44f9`): the
+  Synced and verified against app **v6.4 (`v0.21.3.86`, `e7cc8bb`)**: the
   `source-api` + `ExtensionLoader` diff since v0.21.3.27 is empty,
   `SUPPORTED_LIB_VERSIONS` is still `listOf(2.0)`, and the `Video`
-  model is unchanged — extensions `v2.0.6`/`code 6` target that
+  model is unchanged — extensions `v2.0.9`/`code 9` target that
   release with no code changes required.
 - **Older app builds** that already support libVersion `2.0` load the
   same APKs unchanged — extensions only use the stable
@@ -50,14 +50,14 @@ only use APIs the stub/app actually provide.
 - **Updates**: the PRIVATE installer requires `versionCode >=` the
   installed one and the **same signing key**; when both a shared and a
   private copy exist, the loader picks the higher `versionCode`.
-  Releases therefore only ever raise `versionCode` (currently `8` for
-  the four animestream sources, `6` for the rest, all synced with app
-  `v0.21.3.31`) and must never be re-signed with a different key.
+  Releases therefore only ever raise `versionCode` (currently `9` across all 14 extensions, synced with XianStream v6.4
+  `v0.21.3.86`, with multi-mirror Dailymotion failover across the 5
+  donghua site parsers) and must never be re-signed with a different key.
 
 ## Site support matrix (all endpoints verified live)
 
 | Source | Lawful | Browsing | Episodes | Playback | Known site-side gaps |
-| --- | --- | --- | --- | --- |
+| --- | --- | --- | --- | --- | --- |
 | Lucifer Donghua | ✓ | `/anime/`, `?order=update`, `/?s=` | `.eplister` (+`.episodelist`/slug-scan fallbacks) | Dailymotion HLS + subs | Range-pack posts (e.g. `01–10`) are single chapters on-site |
 | DonghuaStream | ✓ | same pattern | same parser | Dailymotion HLS + subs, mirror embeds | Some series only host recent eps (e.g. Peerless starts at ep273; older eps 404 on-site) |
 | MyDonghua | ✓ | WP REST `/wp-json/wp/v2/anime` + HTML archive/search | `.episode-card` lists | Dailymotion HLS + subs | Season posts render a window (latest 56); older numbers belong to earlier season posts |

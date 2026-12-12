@@ -11,6 +11,25 @@ def generate_source_id(name: str, lang: str, version_id: int = 1) -> int:
     return int.from_bytes(digest[:8], "big") & 0x7FFFFFFFFFFFFFFF
 
 
+def sync_apk_filenames(root: Path, entries: list[dict]) -> None:
+    """Align staged apk/*.apk filenames with each manifest's declared apk name."""
+    apk_dir = root / "apk"
+    if not apk_dir.is_dir():
+        return
+    for entry in entries:
+        expected = entry.get("apk", "")
+        if not expected or "-v" not in expected:
+            continue
+        target = apk_dir / expected
+        if target.exists():
+            continue
+        prefix = expected.rsplit("-v", 1)[0] + "-v"
+        matches = sorted(apk_dir.glob(f"{prefix}*.apk"))
+        if len(matches) == 1:
+            matches[0].rename(target)
+            print(f"Synced APK filename: {matches[0].name} -> {target.name}")
+
+
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     manifests_dir = root / "manifests"
@@ -33,6 +52,8 @@ def main() -> None:
                 src.pop("versionId", None)
 
         entries.append(data)
+
+    sync_apk_filenames(root, entries)
 
     (root / "index.min.json").write_text(
         json.dumps(entries, separators=(",", ":")) + "\n",
