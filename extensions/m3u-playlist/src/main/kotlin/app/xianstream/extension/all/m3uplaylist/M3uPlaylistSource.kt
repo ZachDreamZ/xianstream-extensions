@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import eu.kanade.tachiyomi.source.model.SubtitleTrack
 import eu.kanade.tachiyomi.source.model.Video
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,12 @@ class M3uPlaylistSource : HttpSource(), ConfigurableSource, VideoSource {
 
     @Volatile
     private var cachedEntries: List<PlaylistEntry> = emptyList()
+
+    @Volatile
+    private var cachedKey: String = ""
+
+    @Volatile
+    private var cachedAtMs: Long = 0L
 
     private fun configuredPlaylistUrls(): List<String> =
         prefs.getString(PREF_PLAYLIST_URLS, "")
@@ -77,27 +84,42 @@ class M3uPlaylistSource : HttpSource(), ConfigurableSource, VideoSource {
             return@withContext MangasPage(listOf(hint), hasNextPage = false)
         }
 
-        val allEntries = mutableListOf<PlaylistEntry>()
-        for (playlistUrl in urls) {
-            runCatching {
-                val req = Request.Builder().url(playlistUrl).headers(customHeaders()).build()
-                var text = ""
-                for (attempt in 0..2) {
-                    if (attempt > 0) runCatching { Thread.sleep(attempt * 500L) }
-                    val res = runCatching { client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" } }.getOrDefault("")
-                    if (res.isNotBlank()) {
-                        text = res
-                        break
+        val cacheKey = urls.joinToString("\n")
+        val now = System.currentTimeMillis()
+        val allEntries = if (cachedEntries.isNotEmpty() && cachedKey == cacheKey && now - cachedAtMs < CACHE_TTL_MS) {
+            cachedEntries
+        } else {
+            val fresh = mutableListOf<PlaylistEntry>()
+            for (playlistUrl in urls) {
+                runCatching {
+                    val req = Request.Builder().url(playlistUrl).headers(customHeaders()).build()
+                    var text = ""
+                    for (attempt in 0..2) {
+                        if (attempt > 0) runCatching { Thread.sleep(attempt * 500L) }
+                        val res = runCatching { client.newCall(req).execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else "" } }.getOrDefault("")
+                        if (res.isNotBlank()) {
+                            text = res
+                            break
+                        }
                     }
+                    fresh.addAll(parseM3u(text))
                 }
-                allEntries.addAll(parseM3u(text))
             }
+            if (fresh.isNotEmpty()) {
+                cachedEntries = fresh
+                cachedKey = cacheKey
+                cachedAtMs = now
+            }
+            fresh
         }
-        cachedEntries = allEntries
 
         val grouped = allEntries.groupBy { it.groupTitle }
         val series = grouped.entries
-            .filter { query == null || it.key.contains(query, ignoreCase = true) }
+            .filter { (group, items) ->
+                query == null ||
+                    group.contains(query, ignoreCase = true) ||
+                    items.any { it.title.contains(query, ignoreCase = true) }
+            }
             .map { (group, items) ->
                 SManga.create().apply {
                     url = "group://$group"
@@ -167,6 +189,13 @@ class M3uPlaylistSource : HttpSource(), ConfigurableSource, VideoSource {
     override suspend fun getVideoList(chapter: SChapter): List<Video> {
         val streamUrl = chapter.url.trim()
         if (streamUrl.isBlank()) return emptyList()
+        val matched = cachedEntries.firstOrNull { it.streamUrl == streamUrl }
+        val hdrBuilder = customHeaders().newBuilder()
+        matched?.userAgent?.takeIf { it.isNotBlank() }?.let { hdrBuilder.set("User-Agent", it) }
+        matched?.referrer?.takeIf { it.isNotBlank() }?.let { hdrBuilder.set("Referer", it) }
+        val subs = matched?.subtitleUrl?.takeIf { it.isNotBlank() }
+            ?.let { listOf(SubtitleTrack(url = it, lang = "Subtitles")) }
+            ?: emptyList()
         val label = when {
             streamUrl.contains(".m3u8", ignoreCase = true) -> "HLS Playlist Stream"
             streamUrl.contains(".mpd", ignoreCase = true) -> "DASH Stream"
@@ -178,7 +207,8 @@ class M3uPlaylistSource : HttpSource(), ConfigurableSource, VideoSource {
                 url = streamUrl,
                 quality = label,
                 videoUrl = streamUrl,
-                headers = customHeaders(),
+                headers = hdrBuilder.build(),
+                subtitleTracks = subs,
             ),
         )
     }
@@ -203,40 +233,64 @@ class M3uPlaylistSource : HttpSource(), ConfigurableSource, VideoSource {
         var pendingTitle = ""
         var pendingGroup = "General"
         var pendingLogo: String? = null
+        var pendingUa: String? = null
+        var pendingRef: String? = null
+        var pendingSub: String? = null
 
         for (rawLine in content.lineSequence()) {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
-            if (line.startsWith("#EXTINF", ignoreCase = true)) {
-                pendingTitle = line.substringAfterLast(',', "Episode").trim()
-                pendingGroup = extractAttr(line, "group-title").ifBlank { "General" }
-                pendingLogo = extractAttr(line, "tvg-logo").ifBlank { null }
-            } else if (!line.startsWith("#")) {
-                if (line.startsWith("http://") || line.startsWith("https://")) {
-                    results.add(
-                        PlaylistEntry(
-                            title = pendingTitle.ifBlank { line.substringAfterLast('/').substringBefore('?') },
-                            groupTitle = pendingGroup,
-                            logo = pendingLogo,
-                            streamUrl = line,
-                        ),
-                    )
+            when {
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    pendingTitle = line.substringAfterLast(',', "Episode").trim()
+                    pendingGroup = extractAttr(line, "group-title").ifBlank { "General" }
+                    pendingLogo = extractAttr(line, "tvg-logo").ifBlank { null }
+                    pendingSub = extractAttr(line, "sub-url").ifBlank { extractAttr(line, "subtitle-url").ifBlank { null } }
                 }
-                pendingTitle = ""
-                pendingGroup = "General"
-                pendingLogo = null
+                line.startsWith("#EXTGRP:", ignoreCase = true) -> {
+                    val grp = line.substringAfter(':').trim()
+                    if (grp.isNotBlank()) pendingGroup = grp
+                }
+                line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                    val opt = line.substringAfter(':').trim()
+                    when {
+                        opt.startsWith("http-user-agent=", ignoreCase = true) ->
+                            pendingUa = opt.substringAfter('=').trim()
+                        opt.startsWith("http-referrer=", ignoreCase = true) ||
+                            opt.startsWith("http-referer=", ignoreCase = true) ->
+                            pendingRef = opt.substringAfter('=').trim()
+                    }
+                }
+                !line.startsWith("#") -> {
+                    if (line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true)) {
+                        results.add(
+                            PlaylistEntry(
+                                title = pendingTitle.ifBlank { line.substringAfterLast('/').substringBefore('?') },
+                                groupTitle = pendingGroup,
+                                logo = pendingLogo,
+                                streamUrl = line,
+                                userAgent = pendingUa,
+                                referrer = pendingRef,
+                                subtitleUrl = pendingSub,
+                            ),
+                        )
+                    }
+                    pendingTitle = ""
+                    pendingGroup = "General"
+                    pendingLogo = null
+                    pendingUa = null
+                    pendingRef = null
+                    pendingSub = null
+                }
             }
         }
         return results
     }
 
     private fun extractAttr(line: String, attr: String): String {
-        val marker = "$attr=\""
-        val start = line.indexOf(marker, ignoreCase = true)
-        if (start < 0) return ""
-        val valueStart = start + marker.length
-        val end = line.indexOf('"', valueStart)
-        return if (end > valueStart) line.substring(valueStart, end).trim() else ""
+        val pattern = "\\b" + Regex.escape(attr) + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"
+        val match = Regex(pattern, RegexOption.IGNORE_CASE).find(line) ?: return ""
+        return match.groupValues[1].ifBlank { match.groupValues[2] }.trim()
     }
 
     private data class PlaylistEntry(
@@ -244,9 +298,13 @@ class M3uPlaylistSource : HttpSource(), ConfigurableSource, VideoSource {
         val groupTitle: String,
         val logo: String?,
         val streamUrl: String,
+        val userAgent: String? = null,
+        val referrer: String? = null,
+        val subtitleUrl: String? = null,
     )
 
     companion object {
+        private const val CACHE_TTL_MS = 5L * 60L * 1000L
         private const val PREF_PLAYLIST_URLS = "pref_m3u_playlist_urls"
         private const val PREF_CUSTOM_UA = "pref_m3u_custom_ua"
     }
