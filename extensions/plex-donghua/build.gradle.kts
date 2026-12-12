@@ -11,8 +11,8 @@ android {
         applicationId = "app.xianstream.extension.all.plexdonghua"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.0.9"
+        versionCode = 11
+        versionName = "2.0.11"
     }
 
     signingConfigs {

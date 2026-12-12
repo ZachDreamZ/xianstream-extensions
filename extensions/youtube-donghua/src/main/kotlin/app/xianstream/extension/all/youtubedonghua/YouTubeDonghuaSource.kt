@@ -21,6 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -92,13 +93,49 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         query: String,
         filters: FilterList,
     ): MangasPage = withContext(Dispatchers.IO) {
-        val all = getPopularManga(page).mangas
-        val filtered = if (query.isBlank()) {
-            all
-        } else {
-            all.filter { it.title.contains(query, ignoreCase = true) }
+        val trimmed = query.trim()
+        val all = getPopularManga(1).mangas
+        if (trimmed.isBlank()) {
+            return@withContext MangasPage(all, hasNextPage = false)
         }
-        MangasPage(filtered, hasNextPage = false)
+        val channelMatches = if (page <= 1) {
+            all.filter { it.title.contains(trimmed, ignoreCase = true) }
+        } else {
+            emptyList()
+        }
+        val videoMatches = searchVideosViaResolver(trimmed, page)
+        val combined = (channelMatches + videoMatches).distinctBy { it.url }
+        MangasPage(combined, hasNextPage = videoMatches.size >= 15)
+    }
+
+    private fun searchVideosViaResolver(query: String, page: Int): List<SManga> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        for (instance in buildResolverCandidates().take(4)) {
+            val invPayload = executeResilient("$instance/api/v1/search?q=$encoded&type=video&page=$page", maxAttempts = 1)
+            if (invPayload.isNotBlank() && invPayload.trimStart().startsWith("[")) {
+                val arr = runCatching { JSONArray(invPayload) }.getOrNull()
+                if (arr != null && arr.length() > 0) {
+                    lastWorkingInstance = instance
+                    val out = mutableListOf<SManga>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val vid = obj.optString("videoId").trim()
+                        if (vid.isBlank()) continue
+                        out += SManga.create().apply {
+                            url = "/watch?v=$vid"
+                            title = obj.optString("title", vid)
+                            author = obj.optString("author", "YouTube")
+                            thumbnail_url = "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
+                            description = obj.optString("description", "")
+                            genre = "Donghua, YouTube Search"
+                            status = SManga.COMPLETED
+                        }
+                    }
+                    if (out.isNotEmpty()) return out
+                }
+            }
+        }
+        return emptyList()
     }
 
     override suspend fun getMangaUpdate(
@@ -107,6 +144,36 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate = withContext(Dispatchers.IO) {
+        if (manga.url.contains("/watch?v=")) {
+            val vid = manga.url.substringAfter("v=").substringBefore("&").trim()
+            val updatedManga = if (fetchDetails) {
+                SManga.create().apply {
+                    url = manga.url
+                    title = manga.title
+                    author = manga.author ?: "YouTube"
+                    thumbnail_url = manga.thumbnail_url ?: "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
+                    description = manga.description.orEmpty()
+                    genre = manga.genre ?: "Donghua, Official YouTube"
+                    status = SManga.COMPLETED
+                    initialized = true
+                }
+            } else {
+                manga
+            }
+            val updatedChapters = if (fetchChapters) {
+                listOf(
+                    SChapter.create().apply {
+                        url = vid
+                        name = manga.title.ifBlank { "Watch Video" }
+                        chapter_number = 1f
+                        scanlator = manga.author ?: "YouTube"
+                    },
+                )
+            } else {
+                chapters
+            }
+            return@withContext SMangaUpdate(updatedManga, updatedChapters)
+        }
         val feedUrl = if (manga.url.startsWith("http")) manga.url else "$baseUrl${manga.url}"
         val xml = executeText(feedUrl)
         val parsed = parseAtomFeed(xml)
@@ -158,6 +225,7 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
             val resolved = resolveViaInvidious(instance, videoId)
                 .ifEmpty { resolveViaPiped(instance, videoId) }
             if (resolved.isNotEmpty()) {
+                lastWorkingInstance = instance
                 return@withContext resolved
             }
         }
@@ -177,6 +245,8 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         val list = LinkedHashSet<String>()
         val custom = customResolverBase()
         if (custom.isNotBlank()) list.add(custom)
+        val sticky = lastWorkingInstance
+        if (!sticky.isNullOrBlank()) list.add(sticky)
 
         // Auto-discover healthy API-enabled Invidious instances (cached for 15 minutes)
         val now = System.currentTimeMillis()
@@ -210,7 +280,7 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
     }
 
     private fun resolveViaInvidious(instance: String, videoId: String): List<Video> = runCatching {
-        val payload = executeText("$instance/api/v1/videos/$videoId")
+        val payload = executeResilient("$instance/api/v1/videos/$videoId", maxAttempts = 1)
         if (payload.isBlank() || !payload.trimStart().startsWith("{")) return@runCatching emptyList()
         val root = JSONObject(payload)
         if (root.has("error")) return@runCatching emptyList()
@@ -263,11 +333,11 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
                 }
             }
         }
-        videos
+        sortVideosByQuality(videos)
     }.getOrDefault(emptyList())
 
     private fun resolveViaPiped(instance: String, videoId: String): List<Video> = runCatching {
-        val payload = executeText("$instance/streams/$videoId")
+        val payload = executeResilient("$instance/streams/$videoId", maxAttempts = 1)
         if (payload.isBlank() || !payload.trimStart().startsWith("{")) return@runCatching emptyList()
         val root = JSONObject(payload)
         if (root.has("error")) return@runCatching emptyList()
@@ -320,8 +390,15 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
                 }
             }
         }
-        videos
+        sortVideosByQuality(videos)
     }.getOrDefault(emptyList())
+
+    private fun sortVideosByQuality(videos: List<Video>): List<Video> {
+        val hls = videos.filter { it.quality.contains("HLS", ignoreCase = true) }
+        val direct = videos.filterNot { it.quality.contains("HLS", ignoreCase = true) }
+            .sortedByDescending { v -> RES_REGEX.find(v.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 0 }
+        return (hls + direct).distinctBy { it.videoUrl ?: it.url }
+    }
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
         val ctx = screen.context
@@ -348,6 +425,7 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         reqHeaders: okhttp3.Headers = headers,
         method: String = "GET",
         body: okhttp3.RequestBody? = null,
+        maxAttempts: Int = 3,
     ): String {
         val cleanUrl = url.trim().replace("\n", "").replace("\r", "")
         if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
@@ -362,7 +440,8 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         }
         var lastError: Exception? = null
         val backoffs = longArrayOf(0L, 400L, 1_000L)
-        for (attempt in backoffs.indices) {
+        val limit = maxAttempts.coerceIn(1, backoffs.size)
+        for (attempt in 0 until limit) {
             if (backoffs[attempt] > 0L) {
                 try {
                     Thread.sleep(backoffs[attempt])
@@ -458,12 +537,19 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         return ParsedFeed(channelTitle, entries)
     }
 
-    private fun parseIsoDate(iso: String): Long = runCatching {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
+    private fun parseIsoDate(iso: String): Long {
+        val text = iso.trim()
+        if (text.isBlank()) return 0L
+        for (pattern in ISO_PATTERNS) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(text)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
         }
-        sdf.parse(iso)?.time ?: 0L
-    }.getOrDefault(0L)
+        return 0L
+    }
 
     private data class ChannelSpec(val title: String, val channelId: String)
     private data class FeedEntry(
@@ -484,6 +570,18 @@ class YouTubeDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
 
         @Volatile
         private var cachedDiscoveredAtMs: Long = 0L
+
+        @Volatile
+        private var lastWorkingInstance: String? = null
+
+        private val RES_REGEX = Regex("""(\d+)p""", RegexOption.IGNORE_CASE)
+        private val ISO_PATTERNS = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd",
+        )
         private val FALLBACK_INVIDIOUS_INSTANCES = listOf(
             "https://inv.nadeko.net",
             "https://yewtu.be",

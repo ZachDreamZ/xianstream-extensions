@@ -44,17 +44,17 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
     private val sectionId: String
         get() = prefs.getString(PREF_SECTION_ID, "").orEmpty().trim()
 
-    override suspend fun getPopularManga(page: Int): MangasPage = fetchShows(sort = "rating:desc", query = null)
+    override suspend fun getPopularManga(page: Int): MangasPage = fetchShows(page = page, sort = "rating:desc", query = null)
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = fetchShows(sort = "addedAt:desc", query = null)
+    override suspend fun getLatestUpdates(page: Int): MangasPage = fetchShows(page = page, sort = "addedAt:desc", query = null)
 
     override suspend fun getSearchManga(
         page: Int,
         query: String,
         filters: FilterList,
-    ): MangasPage = fetchShows(sort = "titleSort:asc", query = query.trim().ifBlank { null })
+    ): MangasPage = fetchShows(page = page, sort = "titleSort:asc", query = query.trim().ifBlank { null })
 
-    private suspend fun fetchShows(sort: String, query: String?): MangasPage = withContext(Dispatchers.IO) {
+    private suspend fun fetchShows(page: Int, sort: String, query: String?): MangasPage = withContext(Dispatchers.IO) {
         if (plexToken.isBlank()) {
             val hint = SManga.create().apply {
                 url = "setup://plex"
@@ -70,15 +70,19 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
             return@withContext MangasPage(emptyList(), hasNextPage = false)
         }
 
+        val start = ((page - 1).coerceAtLeast(0)) * PAGE_SIZE
         val requestUrl = buildString {
             append("$baseUrl/library/sections/$resolvedSection/all?type=2&sort=")
             append(URLEncoder.encode(sort, "UTF-8"))
+            append("&X-Plex-Container-Start=").append(start)
+            append("&X-Plex-Container-Size=").append(PAGE_SIZE)
             if (!query.isNullOrBlank()) {
                 append("&title=").append(URLEncoder.encode(query, "UTF-8"))
             }
         }
 
-        val container = JSONObject(executePlex(requestUrl)).optJSONObject("MediaContainer")
+        val container = parseJsonObject(executePlex(requestUrl)).optJSONObject("MediaContainer")
+        val totalSize = container?.optInt("totalSize", 0) ?: 0
         val metadata = container?.optJSONArray("Metadata")
         val shows = mutableListOf<SManga>()
         if (metadata != null) {
@@ -89,7 +93,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
                 shows.add(parseShow(obj, key))
             }
         }
-        MangasPage(shows, hasNextPage = false)
+        MangasPage(shows, hasNextPage = start + shows.size < totalSize)
     }
 
     override suspend fun getMangaUpdate(
@@ -104,7 +108,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         val ratingKey = manga.url.removePrefix("/show/").trim()
 
         val updatedManga = if (fetchDetails) {
-            val container = JSONObject(executePlex("$baseUrl/library/metadata/$ratingKey"))
+            val container = parseJsonObject(executePlex("$baseUrl/library/metadata/$ratingKey"))
                 .optJSONObject("MediaContainer")
             val first = container?.optJSONArray("Metadata")?.optJSONObject(0)
             if (first != null) parseShow(first, ratingKey).apply { initialized = true } else manga
@@ -113,11 +117,16 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         }
 
         val updatedChapters = if (fetchChapters) {
-            val container = JSONObject(executePlex("$baseUrl/library/metadata/$ratingKey/allLeaves"))
+            val container = parseJsonObject(executePlex("$baseUrl/library/metadata/$ratingKey/allLeaves"))
                 .optJSONObject("MediaContainer")
             val leaves = container?.optJSONArray("Metadata")
             val eps = mutableListOf<SChapter>()
             if (leaves != null) {
+                val seasons = mutableSetOf<Int>()
+                for (i in 0 until leaves.length()) {
+                    leaves.optJSONObject(i)?.let { seasons += it.optInt("parentIndex", 1) }
+                }
+                val multiSeason = seasons.size > 1
                 for (i in 0 until leaves.length()) {
                     val ep = leaves.optJSONObject(i) ?: continue
                     val epKey = ep.optString("ratingKey")
@@ -130,7 +139,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
                         SChapter.create().apply {
                             url = epKey
                             name = "S${season.toString().padStart(2, '0')}E${epNum.toString().padStart(2, '0')} - $epTitle"
-                            chapter_number = epNum.toFloat()
+                            chapter_number = if (multiSeason) (i + 1).toFloat() else epNum.toFloat()
                             scanlator = "Plex Direct"
                             date_upload = addedAt
                         },
@@ -155,7 +164,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         val epKey = chapter.url.trim()
         if (epKey.isBlank()) return@withContext emptyList()
 
-        val container = JSONObject(executePlex("$baseUrl/library/metadata/$epKey"))
+        val container = parseJsonObject(executePlex("$baseUrl/library/metadata/$epKey"))
             .optJSONObject("MediaContainer")
         val item = container?.optJSONArray("Metadata")?.optJSONObject(0)
             ?: return@withContext emptyList()
@@ -189,11 +198,16 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
                     }
                 }
 
+                val resLabel = when {
+                    resolution.all { it.isDigit() } && resolution.isNotEmpty() -> "${resolution}p"
+                    resolution.equals("4k", ignoreCase = true) -> "4K"
+                    else -> resolution.uppercase()
+                }
                 val streamUrl = "$baseUrl$partKey?X-Plex-Token=$plexToken"
                 videos.add(
                     Video(
                         url = streamUrl,
-                        quality = "${resolution}p Direct ($mediaContainer)",
+                        quality = "$resLabel Direct ($mediaContainer)",
                         videoUrl = streamUrl,
                         headers = authHeaders,
                         subtitleTracks = subs,
@@ -201,7 +215,12 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
                 )
             }
         }
-        videos
+        videos.sortedByDescending { v ->
+            when {
+                v.quality.startsWith("4K", ignoreCase = true) -> 2160
+                else -> Regex("""(\d+)p""").find(v.quality)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            }
+        }.distinctBy { it.videoUrl ?: it.url }
     }
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
@@ -227,7 +246,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
     }
 
     private fun discoverFirstShowSection(): String = runCatching {
-        val container = JSONObject(executePlex("$baseUrl/library/sections"))
+        val container = parseJsonObject(executePlex("$baseUrl/library/sections"))
             .optJSONObject("MediaContainer")
         val dirs = container?.optJSONArray("Directory") ?: return@runCatching ""
         for (i in 0 until dirs.length()) {
@@ -239,14 +258,30 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
         ""
     }.getOrDefault("")
 
+    private fun parseJsonObject(raw: String): JSONObject =
+        if (raw.isNotBlank() && raw.trimStart().startsWith("{")) {
+            runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        } else {
+            JSONObject()
+        }
+
     private fun parseShow(obj: JSONObject, ratingKey: String): SManga {
         val thumb = obj.optString("thumb")
+        val genreArr = obj.optJSONArray("Genre")
+        val genres = buildList {
+            if (genreArr != null) {
+                for (i in 0 until genreArr.length()) {
+                    val tag = genreArr.optJSONObject(i)?.optString("tag").orEmpty().trim()
+                    if (tag.isNotBlank()) add(tag)
+                }
+            }
+        }
         return SManga.create().apply {
             url = "/show/$ratingKey"
             title = obj.optString("title", "Untitled Donghua")
             description = obj.optString("summary", "")
             author = obj.optString("studio", "Plex Library")
-            genre = "Donghua, Plex"
+            genre = genres.distinct().joinToString(", ").ifBlank { "Donghua, Plex" }
             status = SManga.ONGOING
             thumbnail_url = if (thumb.isNotBlank()) "$baseUrl$thumb?X-Plex-Token=$plexToken" else null
         }
@@ -318,6 +353,7 @@ class PlexDonghuaSource : HttpSource(), ConfigurableSource, VideoSource {
     }
 
     companion object {
+        private const val PAGE_SIZE = 40
         private const val DEFAULT_SERVER_URL = "http://192.168.1.100:32400"
         private const val PREF_SERVER_URL = "pref_plex_server_url"
         private const val PREF_PLEX_TOKEN = "pref_plex_token"

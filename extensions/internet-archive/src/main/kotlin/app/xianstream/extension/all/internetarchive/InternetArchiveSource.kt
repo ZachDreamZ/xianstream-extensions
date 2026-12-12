@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
+import java.net.URLDecoder
 import java.net.URLEncoder
 
 /**
@@ -63,7 +64,7 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
                 "&fl[]=identifier&fl[]=title&fl[]=description&fl[]=creator" +
                 "&sort[]=${URLEncoder.encode(sort, "UTF-8")}" +
                 "&rows=$PAGE_SIZE&page=$page&output=json"
-            val root = JSONObject(executeText(searchUrl)).optJSONObject("response")
+            val root = parseJsonObject(executeText(searchUrl)).optJSONObject("response")
             val docs = root?.optJSONArray("docs")
             val numFound = root?.optInt("numFound", 0) ?: 0
 
@@ -77,8 +78,8 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
                         SManga.create().apply {
                             url = "/details/$id"
                             title = doc.optString("title", id)
-                            author = doc.optString("creator", "Internet Archive")
-                            description = doc.optString("description", "")
+                            author = jsonText(doc, "creator").ifBlank { "Internet Archive" }
+                            description = stripHtml(jsonText(doc, "description"))
                             thumbnail_url = "$baseUrl/services/img/$id"
                             genre = "Open Animation, Public Domain"
                             status = SManga.COMPLETED
@@ -96,7 +97,7 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
         fetchChapters: Boolean,
     ): SMangaUpdate = withContext(Dispatchers.IO) {
         val identifier = manga.url.removePrefix("/details/").trim()
-        val root = JSONObject(executeText("$baseUrl/metadata/$identifier"))
+        val root = parseJsonObject(executeText("$baseUrl/metadata/$identifier"))
         val meta = root.optJSONObject("metadata")
         val files = root.optJSONArray("files")
 
@@ -104,8 +105,8 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
             SManga.create().apply {
                 url = manga.url
                 title = meta.optString("title", manga.title)
-                author = meta.optString("creator", "Internet Archive")
-                description = meta.optString("description", manga.description ?: "")
+                author = jsonText(meta, "creator").ifBlank { "Internet Archive" }
+                description = stripHtml(jsonText(meta, "description")).ifBlank { manga.description.orEmpty() }
                 thumbnail_url = "$baseUrl/services/img/$identifier"
                 genre = "Open Animation, Internet Archive"
                 status = SManga.COMPLETED
@@ -128,24 +129,18 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
                 }
             }
             val sortedVideos = videoNames.distinct().sortedWith(
-                compareByDescending<String> { name ->
-                    val l = name.lowercase()
-                    when {
-                        "1080" in l || "hd" in l -> 4
-                        "720" in l -> 3
-                        l.endsWith(".mp4") || l.endsWith(".mkv") -> 2
-                        else -> 1
-                    }
-                }.thenBy { it.lowercase() },
+                compareBy<String> { naturalSortKey(it) },
             )
             sortedVideos.mapIndexed { idx, fname ->
-                val encoded = URLEncoder.encode(fname, "UTF-8").replace("+", "%20")
+                val encoded = encodePath(fname)
                 val stem = fname.substringBeforeLast('.').lowercase()
-                val matchedSubs = subNames.filter { it.substringBeforeLast('.').lowercase().startsWith(stem) }
-                    .ifEmpty { subNames.take(4) }
+                val matchedSubs = subNames.filter {
+                    val subStem = it.substringBeforeLast('.').lowercase()
+                    subStem == stem || subStem.startsWith("$stem.")
+                }.ifEmpty { subNames.take(4) }
                 val videoUrl = "$baseUrl/download/$identifier/$encoded"
                 val subUrls = matchedSubs.joinToString(";;") { sub ->
-                    "$baseUrl/download/$identifier/${URLEncoder.encode(sub, "UTF-8").replace("+", "%20")}"
+                    "$baseUrl/download/$identifier/${encodePath(sub)}"
                 }
                 SChapter.create().apply {
                     url = if (subUrls.isBlank()) videoUrl else "$videoUrl||$subUrls"
@@ -177,7 +172,8 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .mapIndexed { idx, url ->
-                val label = url.substringAfterLast('/').substringBeforeLast('.').ifBlank { "Subtitle ${idx + 1}" }
+                val rawLabel = url.substringAfterLast('/').substringBeforeLast('.')
+                val label = runCatching { URLDecoder.decode(rawLabel, "UTF-8") }.getOrDefault(rawLabel).ifBlank { "Subtitle ${idx + 1}" }
                 SubtitleTrack(url, label)
             }
         val ext = videoUrl.substringAfterLast('.', "MP4").uppercase()
@@ -200,6 +196,39 @@ class InternetArchiveSource : HttpSource(), ConfigurableSource, VideoSource {
             setDefaultValue(DEFAULT_FILTER)
         }.also(screen::addPreference)
     }
+
+    private fun parseJsonObject(raw: String): JSONObject =
+        if (raw.isNotBlank() && raw.trimStart().startsWith("{")) {
+            runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        } else {
+            JSONObject()
+        }
+
+    private fun jsonText(obj: JSONObject, key: String): String {
+        val arr = obj.optJSONArray(key)
+        if (arr != null) {
+            return (0 until arr.length())
+                .mapNotNull { i -> arr.optString(i).trim().ifBlank { null } }
+                .joinToString(", ")
+        }
+        return obj.optString(key, "").trim()
+    }
+
+    private fun stripHtml(raw: String): String =
+        raw.replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("""<[^>]+>"""), " ")
+            .replace(Regex("""[ \t]+"""), " ")
+            .trim()
+
+    private fun encodePath(path: String): String =
+        path.split('/').joinToString("/") { seg ->
+            URLEncoder.encode(seg, "UTF-8").replace("+", "%20")
+        }
+
+    private fun naturalSortKey(input: String): String =
+        Regex("""\d+""").replace(input.lowercase()) { m ->
+            m.value.padStart(10, '0')
+        }
 
     private fun executeText(url: String): String = executeResilient(url)
 

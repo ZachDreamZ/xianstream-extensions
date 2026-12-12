@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.model.Video
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Headers
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,9 +56,11 @@ class MyDonghuaSource : HttpSource(), VideoSource {
             val html = executeText(url)
             return@withContext MangasPage(parseCards(html), NEXT_PAGE.containsMatchIn(html))
         }
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val html = executeText("$baseUrl/?s=$encoded")
-        MangasPage(parseCards(html), hasNextPage = false)
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val searchUrl = if (page <= 1) "$baseUrl/?s=$encoded" else "$baseUrl/page/$page/?s=$encoded"
+        val html = executeText(searchUrl)
+        val cards = parseCards(html)
+        MangasPage(cards, hasNextPage = cards.isNotEmpty() && NEXT_PAGE.containsMatchIn(html))
     }
 
     override suspend fun getMangaUpdate(
@@ -101,11 +104,12 @@ class MyDonghuaSource : HttpSource(), VideoSource {
             }
         }
         if (videos.isEmpty()) {
-            val embed = embedUrls(expanded).firstOrNull()
-            if (embed != null) {
+            embedUrls(expanded).take(3).forEachIndexed { idx, embed ->
+                val hostLabel = embedHostLabel(embed)
+                val suffix = if (idx == 0) "" else " #${idx + 1}"
                 videos += Video(
                     url = embed,
-                    quality = "External Embed (WebView)",
+                    quality = "$hostLabel Embed$suffix (WebView)",
                     videoUrl = embed,
                     headers = headers,
                 )
@@ -370,53 +374,66 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         return ids.toList()
     }
 
+    private fun dailymotionHeaders(): Headers = headers.newBuilder()
+        .set("Referer", "https://www.dailymotion.com/")
+        .set("Origin", "https://www.dailymotion.com")
+        .build()
+
     private fun resolveDailymotion(accessId: String): List<Video> {
         val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
+        if (payload.isBlank() || !payload.trimStart().startsWith("{")) return emptyList()
         val root = JSONObject(payload)
         val subtitles = parseSubtitles(root)
+        val dmHeaders = dailymotionHeaders()
         val videos = mutableListOf<Video>()
+        val seen = mutableSetOf<String>()
 
-        val auto = root.optJSONObject("qualities")?.optJSONArray("auto")
+        val qualities = root.optJSONObject("qualities") ?: return videos
+        val auto = qualities.optJSONArray("auto")
         if (auto != null && auto.length() > 0) {
             val item = auto.optJSONObject(0)
-            val url = item?.optString("url").orEmpty()
-            if (url.isNotBlank()) {
+            val url = item?.optString("url").orEmpty().trim()
+            if (url.isNotBlank() && seen.add(url)) {
                 videos += Video(
                     url = url,
                     quality = "Auto HLS",
                     videoUrl = url,
+                    headers = dmHeaders,
                     subtitleTracks = subtitles,
                 )
             }
         }
 
-        if (videos.isEmpty()) {
-            val qualities = root.optJSONObject("qualities")
-            if (qualities != null) {
-                val candidates = mutableListOf<Pair<Int, String>>()
-                val seen = mutableSetOf<String>()
-                for (key in qualities.keys()) {
-                    if (key == "auto") continue
-                    val height = key.toIntOrNull() ?: 0
-                    val arr = qualities.optJSONArray(key) ?: continue
-                    for (i in 0 until arr.length()) {
-                        val item = arr.optJSONObject(i) ?: continue
-                        val streamUrl = item.optString("url").trim()
-                        if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
-                        candidates += height to streamUrl
-                    }
-                }
-                candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
-                    videos += Video(
-                        url = streamUrl,
-                        quality = if (height > 0) "${height}p" else "Video",
-                        videoUrl = streamUrl,
-                        subtitleTracks = subtitles,
-                    )
-                }
+        val candidates = mutableListOf<Pair<Int, String>>()
+        for (key in qualities.keys()) {
+            if (key == "auto") continue
+            val height = key.toIntOrNull() ?: 0
+            val arr = qualities.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val streamUrl = item.optString("url").trim()
+                if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
+                candidates += height to streamUrl
             }
         }
+        candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
+            videos += Video(
+                url = streamUrl,
+                quality = if (height > 0) "${height}p" else "Video",
+                videoUrl = streamUrl,
+                headers = dmHeaders,
+                subtitleTracks = subtitles,
+            )
+        }
         return videos
+    }
+
+    private fun embedHostLabel(url: String): String = when {
+        url.contains("dailymotion", ignoreCase = true) -> "Dailymotion"
+        url.contains("rumble", ignoreCase = true) -> "Rumble"
+        url.contains("ok.ru", ignoreCase = true) -> "OK.ru"
+        url.contains("youtube", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true) -> "YouTube"
+        else -> url.substringAfter("://").substringBefore('/').removePrefix("www.").ifBlank { "External" }
     }
 
     private fun parseSubtitles(root: JSONObject): List<SubtitleTrack> {
@@ -444,6 +461,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
                 ?: continue
             if (!src.startsWith("http")) continue
             if (src.contains("about:blank")) continue
+            if (src.contains("t.co/") || src.contains("googlesyndication") || src.contains("doubleclick")) continue
             result += src
         }
         return result.toList()
@@ -520,8 +538,20 @@ class MyDonghuaSource : HttpSource(), VideoSource {
 
     private fun firstImage(block: String): String? {
         for (match in IMG_TAG.findAll(block)) {
-            val src = attr(match.value, "data-src") ?: attr(match.value, "src") ?: continue
-            if (src.startsWith("http")) return src
+            val candidates = listOf(
+                attr(match.value, "data-litespeed-src"),
+                attr(match.value, "data-lazy-src"),
+                attr(match.value, "data-src"),
+                attr(match.value, "src"),
+            )
+            for (raw in candidates) {
+                val src = raw?.trim().orEmpty()
+                if (src.isBlank() || src.startsWith("data:", ignoreCase = true)) continue
+                if (src.startsWith("//")) return "https:$src"
+                if (src.startsWith("http://", ignoreCase = true) || src.startsWith("https://", ignoreCase = true)) {
+                    return src
+                }
+            }
         }
         return null
     }
@@ -603,7 +633,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
             RegexOption.IGNORE_CASE,
         )
         private val NEXT_PAGE = Regex(
-            """class="[^"]*next page-numbers""",
+            """class=["'][^"']*next page-numbers""",
             RegexOption.IGNORE_CASE,
         )
 

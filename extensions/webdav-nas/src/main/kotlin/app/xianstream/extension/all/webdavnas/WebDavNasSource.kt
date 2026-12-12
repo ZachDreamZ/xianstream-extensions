@@ -25,6 +25,9 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
 import java.net.URI
 import java.net.URLDecoder
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * WebDAV / NAS Direct Library extension for XianStream (libVersion 2.0).
@@ -87,6 +90,22 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
                 genre = "Donghua, WebDAV, Lossless"
                 status = SManga.ONGOING
             }
+        }.toMutableList()
+
+        val rootVideos = entries.filter { !it.isCollection && hasExt(it.displayName, VIDEO_EXTS) }
+        val rootTitle = rootPath.substringAfterLast('/').ifBlank { "Root Library" }
+        if (rootVideos.isNotEmpty() && (query == null || rootTitle.contains(query, ignoreCase = true))) {
+            mangas.add(
+                0,
+                SManga.create().apply {
+                    url = "$baseUrl/"
+                    title = rootTitle
+                    author = "Personal NAS / WebDAV"
+                    description = "Direct WebDAV folder with ${rootVideos.size} video file(s)."
+                    genre = "Donghua, WebDAV, Lossless"
+                    status = SManga.ONGOING
+                },
+            )
         }
         MangasPage(mangas, hasNextPage = false)
     }
@@ -107,16 +126,18 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
 
         val cover = files.firstOrNull { f ->
             val lower = f.displayName.lowercase()
-            lower in setOf("poster.jpg", "poster.png", "cover.jpg", "cover.png", "folder.jpg")
+            lower in setOf(
+                "poster.jpg", "poster.png", "poster.webp",
+                "cover.jpg", "cover.png", "cover.webp",
+                "folder.jpg", "folder.png", "thumb.jpg",
+            )
         }
 
-        val subtitlesByStem = files
-            .filter { hasExt(it.displayName, SUB_EXTS) }
-            .groupBy { stemOf(it.displayName) }
+        val subFiles = files.filter { hasExt(it.displayName, SUB_EXTS) }
 
         val videoFiles = files
             .filter { hasExt(it.displayName, VIDEO_EXTS) }
-            .sortedBy { it.displayName.lowercase() }
+            .sortedBy { naturalSortKey(it.displayName) }
 
         val updatedManga = if (fetchDetails) {
             SManga.create().apply {
@@ -135,14 +156,19 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
         val updatedChapters = if (fetchChapters) {
             videoFiles.mapIndexed { idx, file ->
                 val videoUrl = resolveHref(folderUrl, file.href)
-                val matchedSubs = subtitlesByStem[stemOf(file.displayName)]
-                    .orEmpty()
+                val vStem = stemOf(file.displayName)
+                val matchedSubs = subFiles
+                    .filter { sub ->
+                        val sStem = stemOf(sub.displayName)
+                        sStem == vStem || sStem.startsWith("$vStem.")
+                    }
                     .joinToString("|") { resolveHref(folderUrl, it.href) }
                 SChapter.create().apply {
                     url = if (matchedSubs.isBlank()) videoUrl else "$videoUrl||$matchedSubs"
                     name = file.displayName.substringBeforeLast('.')
                     chapter_number = (idx + 1).toFloat()
                     scanlator = "WebDAV Lossless"
+                    date_upload = file.lastModifiedMs
                 }
             }.reversed()
         } else {
@@ -168,7 +194,7 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
             .split("|")
             .filter { it.isNotBlank() }
             .mapIndexed { i, subUrl ->
-                SubtitleTrack(url = subUrl, lang = "Sidecar Sub ${i + 1}")
+                SubtitleTrack(url = subUrl, lang = inferSubtitleLabel(subUrl, i))
             }
 
         val ext = streamUrl.substringAfterLast('.', "video").substringBefore('?').uppercase()
@@ -245,6 +271,7 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
         var href = ""
         var displayName = ""
         var isCollection = false
+        var lastModifiedMs = 0L
 
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
@@ -257,10 +284,12 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
                             href = ""
                             displayName = ""
                             isCollection = false
+                            lastModifiedMs = 0L
                         }
                         "href" -> if (inResp) href = parser.nextText().trim()
                         "displayname" -> if (inResp) displayName = parser.nextText().trim()
                         "collection" -> if (inResp) isCollection = true
+                        "getlastmodified" -> if (inResp) lastModifiedMs = parseHttpDate(parser.nextText().trim())
                     }
                 }
                 XmlPullParser.END_TAG -> {
@@ -275,6 +304,7 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
                                     href = href,
                                     displayName = displayName.ifBlank { fallbackName },
                                     isCollection = isCollection || href.endsWith("/"),
+                                    lastModifiedMs = lastModifiedMs,
                                 ),
                             )
                         }
@@ -288,10 +318,35 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
     }
 
     private fun resolveHref(base: String, href: String): String {
-        if (href.startsWith("http://") || href.startsWith("https://")) return href
-        val uri = URI(base)
-        return uri.resolve(href).toString()
+        val safeHref = href.replace(" ", "%20")
+        if (safeHref.startsWith("http://") || safeHref.startsWith("https://")) return safeHref
+        return runCatching {
+            URI(base.replace(" ", "%20")).resolve(safeHref).toString()
+        }.getOrDefault(safeHref)
     }
+
+    private fun naturalSortKey(input: String): String =
+        Regex("""\d+""").replace(input.lowercase()) { m -> m.value.padStart(10, '0') }
+
+    private fun inferSubtitleLabel(subUrl: String, index: Int): String {
+        val fileName = runCatching {
+            URLDecoder.decode(subUrl.substringAfterLast('/').substringBefore('?'), "UTF-8")
+        }.getOrDefault(subUrl.substringAfterLast('/'))
+        val ext = fileName.substringAfterLast('.', "").uppercase()
+        val withoutExt = fileName.substringBeforeLast('.')
+        val langTag = withoutExt.substringAfterLast('.', "").takeIf { it.length in 2..8 && it != withoutExt }
+        return when {
+            langTag != null && ext.isNotBlank() -> "${langTag.uppercase()} ($ext)"
+            ext.isNotBlank() -> "Sidecar ${index + 1} ($ext)"
+            else -> "Sidecar Sub ${index + 1}"
+        }
+    }
+
+    private fun parseHttpDate(raw: String): Long = runCatching {
+        SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("GMT")
+        }.parse(raw)?.time ?: 0L
+    }.getOrDefault(0L)
 
     private fun hasExt(name: String, exts: Set<String>): Boolean {
         val ext = name.substringAfterLast('.', "").lowercase()
@@ -300,7 +355,7 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
 
     private fun stemOf(name: String): String = name.substringBeforeLast('.').lowercase()
 
-    private data class DavEntry(val href: String, val displayName: String, val isCollection: Boolean)
+    private data class DavEntry(val href: String, val displayName: String, val isCollection: Boolean, val lastModifiedMs: Long = 0L)
 
     companion object {
         private const val DEFAULT_WEBDAV_URL = "https://localhost/dav/donghua"
@@ -311,6 +366,6 @@ class WebDavNasSource : HttpSource(), ConfigurableSource, VideoSource {
         private val SUB_EXTS = setOf("srt", "ass", "ssa", "vtt")
         private const val PROPFIND_XML =
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
-                "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>"
+                "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:displayname/><d:resourcetype/><d:getlastmodified/></d:prop></d:propfind>"
     }
 }

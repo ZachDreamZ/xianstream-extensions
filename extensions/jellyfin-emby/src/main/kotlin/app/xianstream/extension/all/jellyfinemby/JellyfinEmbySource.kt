@@ -19,6 +19,9 @@ import okhttp3.Headers
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Self-Hosted Jellyfin / Emby Donghua extension for XianStream (libVersion 2.0).
@@ -98,7 +101,7 @@ class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
             sb.append("&searchTerm=").append(URLEncoder.encode(searchTerm, "UTF-8"))
         }
 
-        val root = JSONObject(executeAuthed(sb.toString()))
+        val root = parseJsonObject(executeAuthed(sb.toString()))
         val items = root.optJSONArray("Items")
         val total = root.optInt("TotalRecordCount", 0)
         val result = mutableListOf<SManga>()
@@ -125,7 +128,7 @@ class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
         val seriesId = manga.url.removePrefix("/series/").trim()
 
         val updatedManga = if (fetchDetails) {
-            val detailJson = JSONObject(
+            val detailJson = parseJsonObject(
                 executeAuthed("$baseUrl/Users/$userId/Items/$seriesId"),
             )
             parseSeries(detailJson, seriesId).apply { initialized = true }
@@ -134,11 +137,16 @@ class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
         }
 
         val updatedChapters = if (fetchChapters) {
-            val epUrl = "$baseUrl/Shows/$seriesId/Episodes?userId=$userId&Fields=Overview,MediaSources"
-            val epRoot = JSONObject(executeAuthed(epUrl))
+            val epUrl = "$baseUrl/Shows/$seriesId/Episodes?userId=$userId&Fields=Overview,MediaSources,DateCreated,PremiereDate"
+            val epRoot = parseJsonObject(executeAuthed(epUrl))
             val items = epRoot.optJSONArray("Items")
             val eps = mutableListOf<SChapter>()
             if (items != null) {
+                val seasons = mutableSetOf<Int>()
+                for (i in 0 until items.length()) {
+                    items.optJSONObject(i)?.let { seasons += it.optInt("ParentIndexNumber", 1) }
+                }
+                val multiSeason = seasons.size > 1
                 for (i in 0 until items.length()) {
                     val obj = items.optJSONObject(i) ?: continue
                     val epId = obj.optString("Id")
@@ -146,12 +154,14 @@ class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
                     val season = obj.optInt("ParentIndexNumber", 1)
                     val epNum = obj.optInt("IndexNumber", i + 1)
                     val epTitle = obj.optString("Name", "Episode $epNum")
+                    val dateRaw = obj.optString("PremiereDate").ifBlank { obj.optString("DateCreated") }
                     eps.add(
                         SChapter.create().apply {
                             url = epId
                             name = "S${season.toString().padStart(2, '0')}E${epNum.toString().padStart(2, '0')} - $epTitle"
-                            chapter_number = epNum.toFloat()
+                            chapter_number = if (multiSeason) (i + 1).toFloat() else epNum.toFloat()
                             scanlator = "Jellyfin Direct"
+                            date_upload = parseIsoDate(dateRaw)
                         },
                     )
                 }
@@ -174,27 +184,34 @@ class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
         val itemId = chapter.url.trim()
         if (itemId.isBlank()) return@withContext emptyList()
 
-        val subtitles = mutableListOf<SubtitleTrack>()
-        var container = "mkv"
+        val authHeaders = buildAuthHeaders()
+        val videos = mutableListOf<Video>()
         runCatching {
-            val info = JSONObject(executeAuthed("$baseUrl/Items/$itemId/PlaybackInfo?UserId=$userId"))
+            val info = parseJsonObject(executeAuthed("$baseUrl/Items/$itemId/PlaybackInfo?UserId=$userId"))
             val sources = info.optJSONArray("MediaSources")
-            val firstSource = sources?.optJSONObject(0)
-            if (firstSource != null) {
-                container = firstSource.optString("Container", "mkv").ifBlank { "mkv" }
-                val sourceId = firstSource.optString("Id", itemId)
-                val mediaStreams = firstSource.optJSONArray("MediaStreams")
-                if (mediaStreams != null) {
-                    for (i in 0 until mediaStreams.length()) {
-                        val ms = mediaStreams.optJSONObject(i) ?: continue
-                        if (ms.optString("Type") == "Subtitle" && ms.optBoolean("IsExternal", false)) {
+            if (sources != null && sources.length() > 0) {
+                for (sIdx in 0 until sources.length()) {
+                    val src = sources.optJSONObject(sIdx) ?: continue
+                    val container = src.optString("Container", "mkv").ifBlank { "mkv" }
+                    val sourceId = src.optString("Id", itemId).ifBlank { itemId }
+                    val sourceName = src.optString("Name").trim()
+                    val subtitles = mutableListOf<SubtitleTrack>()
+                    val mediaStreams = src.optJSONArray("MediaStreams")
+                    if (mediaStreams != null) {
+                        for (i in 0 until mediaStreams.length()) {
+                            val ms = mediaStreams.optJSONObject(i) ?: continue
+                            if (ms.optString("Type") != "Subtitle") continue
+                            val codec = ms.optString("Codec", "vtt").lowercase()
+                            val isExternal = ms.optBoolean("IsExternal", false)
+                            val isTextCodec = codec in setOf("srt", "subrip", "ass", "ssa", "vtt", "webvtt")
+                            if (!isExternal && !isTextCodec) continue
                             val idx = ms.optInt("Index", -1)
                             val lang = ms.optString("DisplayTitle", ms.optString("Language", "Sub"))
-                            val codec = ms.optString("Codec", "vtt").lowercase()
-                            val ext = if (codec in listOf("srt", "subrip", "ass", "ssa", "vtt")) {
-                                if (codec == "subrip") "srt" else codec
-                            } else {
-                                "vtt"
+                            val ext = when (codec) {
+                                "subrip", "srt" -> "srt"
+                                "ass" -> "ass"
+                                "ssa" -> "ssa"
+                                else -> "vtt"
                             }
                             if (idx >= 0) {
                                 val subUrl = "$baseUrl/Videos/$itemId/$sourceId/Subtitles/$idx/0/Stream.$ext?api_key=$apiKey"
@@ -202,29 +219,40 @@ class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
                             }
                         }
                     }
+                    val tag = if (sources.length() > 1 && sourceName.isNotBlank()) " · $sourceName" else ""
+                    val directUrl = "$baseUrl/Videos/$itemId/stream.$container?static=true&MediaSourceId=$sourceId&api_key=$apiKey"
+                    val hlsUrl = "$baseUrl/Videos/$itemId/master.m3u8?api_key=$apiKey&MediaSourceId=$sourceId"
+                    videos.add(
+                        Video(
+                            url = directUrl,
+                            quality = "Original Lossless ($container)$tag",
+                            videoUrl = directUrl,
+                            headers = authHeaders,
+                            subtitleTracks = subtitles,
+                        ),
+                    )
+                    videos.add(
+                        Video(
+                            url = hlsUrl,
+                            quality = "HLS Adaptive$tag",
+                            videoUrl = hlsUrl,
+                            headers = authHeaders,
+                            subtitleTracks = subtitles,
+                        ),
+                    )
                 }
             }
         }
 
-        val authHeaders = buildAuthHeaders()
-        val directUrl = "$baseUrl/Videos/$itemId/stream.$container?static=true&api_key=$apiKey"
-        val hlsUrl = "$baseUrl/Videos/$itemId/master.m3u8?api_key=$apiKey&MediaSourceId=$itemId"
+        if (videos.isNotEmpty()) {
+            return@withContext videos.distinctBy { it.videoUrl ?: it.url }
+        }
 
+        val directUrl = "$baseUrl/Videos/$itemId/stream.mkv?static=true&api_key=$apiKey"
+        val hlsUrl = "$baseUrl/Videos/$itemId/master.m3u8?api_key=$apiKey&MediaSourceId=$itemId"
         listOf(
-            Video(
-                url = directUrl,
-                quality = "Original Lossless ($container)",
-                videoUrl = directUrl,
-                headers = authHeaders,
-                subtitleTracks = subtitles,
-            ),
-            Video(
-                url = hlsUrl,
-                quality = "HLS Adaptive",
-                videoUrl = hlsUrl,
-                headers = authHeaders,
-                subtitleTracks = subtitles,
-            ),
+            Video(url = directUrl, quality = "Original Lossless (mkv)", videoUrl = directUrl, headers = authHeaders),
+            Video(url = hlsUrl, quality = "HLS Adaptive", videoUrl = hlsUrl, headers = authHeaders),
         )
     }
 
@@ -278,6 +306,32 @@ class JellyfinEmbySource : HttpSource(), ConfigurableSource, VideoSource {
                 SManga.ONGOING
             }
         }
+    }
+
+    private fun parseJsonObject(raw: String): JSONObject =
+        if (raw.isNotBlank() && raw.trimStart().startsWith("{")) {
+            runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        } else {
+            JSONObject()
+        }
+
+    private fun parseIsoDate(raw: String): Long {
+        val text = raw.trim()
+        if (text.isBlank()) return 0L
+        for (pattern in listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd",
+        )) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(text)?.time
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return 0L
     }
 
     private fun buildAuthHeaders(): Headers = Headers.Builder()
