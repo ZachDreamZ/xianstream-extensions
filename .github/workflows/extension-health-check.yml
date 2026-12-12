@@ -1,0 +1,40 @@
+name: Extension Health Check
+
+on:
+  schedule:
+    # Run daily at 04:00 UTC (12:00 PHT)
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      strict:
+        description: 'Fail workflow if any public source probe returns FAIL'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run static manifest & live endpoint health check
+        run: |
+          if [ "${{ inputs.strict }}" = "true" ]; then
+            python3 scripts/health_check.py --strict --json health-report.json
+          else
+            python3 scripts/health_check.py --json health-report.json
+          fi
+
+      - name: Upload health report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-health-report
+          path: health-report.json
+          retention-days: 14
