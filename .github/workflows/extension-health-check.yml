@@ -1,6 +1,8 @@
 name: Extension Health Check
 
 on:
+  push:
+    branches: [ "cycle-*" ]
   schedule:
     # Run daily at 04:00 UTC (12:00 PHT)
     - cron: '0 4 * * *'
@@ -30,7 +32,7 @@ jobs:
         env:
           STRICT_INPUT: ${{ inputs.strict }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$STRICT_INPUT" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$STRICT_INPUT" = "true" ]; then
             python3 scripts/health_check.py --strict --json health-report.json
           else
             python3 scripts/health_check.py --json health-report.json

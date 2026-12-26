@@ -14,6 +14,11 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+if __package__:
+    from .generate_index import generate_source_id
+else:
+    from generate_index import generate_source_id
+
 
 DEFAULT_UA = "XianStream-HealthCheck/2.0 (Android; +https://github.com/ZachDreamZ/xianstream-extensions)"
 
@@ -70,12 +75,21 @@ def check_static_manifests(root: Path) -> list[str]:
         errors.append("Missing index.min.json")
         return errors
 
-    index_entries = {e.get("pkg"): e for e in json.loads(index_path.read_text(encoding="utf-8"))}
+    index_entries = {}
+    for entry in json.loads(index_path.read_text(encoding="utf-8")):
+        pkg = entry.get("pkg")
+        if pkg in index_entries:
+            errors.append(f"index.min.json: duplicate package {pkg}")
+        index_entries[pkg] = entry
+    manifest_packages = set()
 
     for manifest_file in sorted(manifests_dir.glob("*.json")):
         ext_id = manifest_file.stem
         data = json.loads(manifest_file.read_text(encoding="utf-8"))
         pkg = data.get("pkg", "")
+        if pkg in manifest_packages:
+            errors.append(f"{ext_id}: duplicate manifest package {pkg}")
+        manifest_packages.add(pkg)
         version = str(data.get("version", ""))
         code = int(data.get("code", -1))
         apk = str(data.get("apk", ""))
@@ -87,7 +101,7 @@ def check_static_manifests(root: Path) -> list[str]:
             gradle_text = gradle_file.read_text(encoding="utf-8")
             if f'versionName = "{version}"' not in gradle_text:
                 errors.append(f"{ext_id}: build.gradle.kts versionName != {version}")
-            if f"versionCode = {code}" not in gradle_text:
+            if not re.search(rf"(?m)^\s*versionCode\s*=\s*{code}\s*(?://.*)?$", gradle_text):
                 errors.append(f"{ext_id}: build.gradle.kts versionCode != {code}")
 
         if apk_dir.is_dir() and not (apk_dir / apk).exists():
@@ -96,9 +110,26 @@ def check_static_manifests(root: Path) -> list[str]:
         idx_entry = index_entries.get(pkg)
         if not idx_entry:
             errors.append(f"{ext_id}: missing from index.min.json ({pkg})")
-        elif idx_entry.get("version") != version or idx_entry.get("apk") != apk:
-            errors.append(f"{ext_id}: index.min.json out of sync with manifest")
+        else:
+            # The generator normalizes source IDs and removes versionId, so compare
+            # the emitted metadata rather than the raw manifest representation.
+            expected = dict(data)
+            expected["sources"] = []
+            for source in data.get("sources", []):
+                normalized = dict(source)
+                version_id = normalized.pop("versionId", 1)
+                if not normalized.get("id"):
+                    normalized["id"] = generate_source_id(
+                        normalized["name"], normalized["lang"], int(version_id)
+                    )
+                expected["sources"].append(normalized)
+            if "sources" not in data:
+                expected.pop("sources")
+            if idx_entry != expected:
+                errors.append(f"{ext_id}: index.min.json out of sync with manifest")
 
+    for pkg in sorted(index_entries.keys() - manifest_packages, key=str):
+        errors.append(f"index.min.json: orphaned package {pkg}")
     return errors
 
 
