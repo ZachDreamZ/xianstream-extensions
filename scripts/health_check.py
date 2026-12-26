@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ class ProbeResult:
     status: str  # OK, WARN, FAIL, SKIP
     latency_ms: int
     detail: str
+    attempts: int = 1
 
 
 def fetch_text(url: str, ua: str, timeout: int = 12) -> tuple[int, str]:
@@ -101,8 +103,6 @@ def check_static_manifests(root: Path) -> list[str]:
 
 
 def probe_animestream(ext_id: str, base_url: str, ua: str) -> ProbeResult:
-    import time
-
     t0 = time.monotonic()
     try:
         code, html = fetch_text(f"{base_url}/anime/?status=&type=&order=popular", ua)
@@ -142,8 +142,6 @@ def probe_animestream(ext_id: str, base_url: str, ua: str) -> ProbeResult:
 
 
 def probe_extension(ext_id: str, ua: str) -> ProbeResult:
-    import time
-
     if ext_id in SELF_HOSTED_OR_CUSTOM:
         return ProbeResult(ext_id, "SKIP", 0, "Self-hosted / user-configured URL")
 
@@ -188,22 +186,40 @@ def probe_extension(ext_id: str, ua: str) -> ProbeResult:
         return ProbeResult(ext_id, "FAIL", int((time.monotonic() - t0) * 1000), str(exc)[:80])
 
 
-def main() -> int:
+def probe_with_confirmation(ext_id: str, ua: str) -> ProbeResult:
+    """Confirm a genuine FAIL once, without retrying WARN or SKIP."""
+    first = probe_extension(ext_id, ua)
+    if first.status != "FAIL":
+        return first
+
+    time.sleep(2)
+    second = probe_extension(ext_id, ua)
+    return ProbeResult(
+        ext_id,
+        second.status,
+        first.latency_ms + second.latency_ms,
+        f"Initial FAIL: {first.detail}; confirmation {second.status}: {second.detail}",
+        attempts=2,
+    )
+
+
+def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify XianStream extension manifests and probe live endpoints.")
     parser.add_argument("--user-agent", default=DEFAULT_UA, help="HTTP User-Agent for live probes")
     parser.add_argument("--static-only", action="store_true", help="Run only manifest/index/APK checks")
-    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any live probe returns FAIL")
+    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any live probe still returns FAIL after confirmation")
     parser.add_argument("--json", dest="json_out", help="Optional path to write JSON report")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
-    root = Path(__file__).resolve().parent.parent
+    if root is None:
+        root = Path(__file__).resolve().parent.parent
     static_errors = check_static_manifests(root)
     ext_ids = sorted(p.stem for p in (root / "manifests").glob("*.json"))
 
     results: list[ProbeResult] = []
     if not args.static_only:
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            futs = [pool.submit(probe_extension, eid, args.user_agent) for eid in ext_ids]
+            futs = [pool.submit(probe_with_confirmation, eid, args.user_agent) for eid in ext_ids]
             for fut in futs:
                 results.append(fut.result())
         results.sort(key=lambda r: r.ext_id)

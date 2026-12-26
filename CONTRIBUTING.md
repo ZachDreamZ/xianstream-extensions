@@ -13,3 +13,10 @@ We welcome pull requests for **lawful, open, or self-hosted** video sources targ
   - `android:allowBackup="false"` + `data_extraction_rules.xml` + `network_security_config.xml`.
   - Provide a 192×192 PNG icon under `icon/<package>.png` and `src/main/res/mipmap-xxxhdpi/ic_launcher.png`.
   - Add a corresponding manifest JSON file under `manifests/<module>.json`.
+
+## Extension health checks
+
+- Run offline regression tests: `python3 -m unittest discover -s tests -v`.
+- Validate the checked-in catalog without contacting any sources: `python3 scripts/health_check.py --static-only --strict`.
+- The daily workflow fails for static mismatches or a live `FAIL` confirmed by one additional probe after two seconds. A recovered probe is recorded as `OK` with both outcomes in the report; access/rate-limit warnings and self-hosted skips remain non-fatal and are not retried.
+- Manual workflow runs keep live failures non-fatal unless the **strict** input is enabled. The JSON health report is retained even when the health-check step fails.

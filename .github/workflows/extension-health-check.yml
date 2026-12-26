@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       strict:
-        description: 'Fail workflow if any public source probe returns FAIL'
+        description: 'Fail manual workflow if a public probe still returns FAIL after confirmation'
         required: false
         default: false
         type: boolean
@@ -23,9 +23,14 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Run synthetic health-check regression tests
+        run: python3 -m unittest discover -s tests -v
+
       - name: Run static manifest & live endpoint health check
+        env:
+          STRICT_INPUT: ${{ inputs.strict }}
         run: |
-          if [ "${{ inputs.strict }}" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$STRICT_INPUT" = "true" ]; then
             python3 scripts/health_check.py --strict --json health-report.json
           else
             python3 scripts/health_check.py --json health-report.json
