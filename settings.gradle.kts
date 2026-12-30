@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 rootProject.name = "xianstream-extensions"
 
 include(":lib:source-api-stub")
+include(":lib:extension-common")
 include(":extensions:youtube-donghua")
 include(":extensions:rss-video-feed")
 include(":extensions:jellyfin-emby")

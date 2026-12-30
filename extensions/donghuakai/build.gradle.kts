@@ -11,18 +11,27 @@ android {
         applicationId = "app.xianstream.extension.all.donghuakai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.0.11"
+        versionCode = 12
+        versionName = "2.0.12"
     }
 
     signingConfigs {
         create("release") {
             val ksPath = System.getenv("XIANSTREAM_KEYSTORE_PATH")
+            val requireSigning = System.getenv("XIANSTREAM_REQUIRE_SIGNING") == "true"
             if (!ksPath.isNullOrBlank()) {
+                val storePass = System.getenv("XIANSTREAM_KEYSTORE_PASSWORD")
+                val alias = System.getenv("XIANSTREAM_KEY_ALIAS")
+                val keyPass = System.getenv("XIANSTREAM_KEY_PASSWORD")
+                if (storePass.isNullOrBlank() || alias.isNullOrBlank() || keyPass.isNullOrBlank()) {
+                    throw GradleException("Release signing requires XIANSTREAM_KEYSTORE_PASSWORD, XIANSTREAM_KEY_ALIAS, and XIANSTREAM_KEY_PASSWORD")
+                }
                 storeFile = file(ksPath)
-                storePassword = System.getenv("XIANSTREAM_KEYSTORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("XIANSTREAM_KEY_ALIAS") ?: "xianstream"
-                keyPassword = System.getenv("XIANSTREAM_KEY_PASSWORD") ?: storePassword
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            } else if (requireSigning) {
+                throw GradleException("Release signing requires XIANSTREAM_KEYSTORE_PATH")
             }
             enableV1Signing = true
             enableV2Signing = true
@@ -39,7 +48,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 rootProject.file("proguard-rules.pro"),
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (!System.getenv("XIANSTREAM_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                null
+            }
         }
     }
 
@@ -66,4 +79,5 @@ android {
 
 dependencies {
     compileOnly(project(":lib:source-api-stub"))
+    implementation(project(":lib:extension-common"))
 }

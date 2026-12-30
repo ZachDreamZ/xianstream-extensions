@@ -6,7 +6,7 @@ fast.
 
 ## The contract (verified against the app source)
 
-`ExtensionLoader.kt` in `ZachDreamZ/xianstream-app`
+`ExtensionLoader.kt` in `ZachDreamZ/XianStream`
 (`app/src/main/java/eu/kanade/tachiyomi/extension/util/ExtensionLoader.kt`)
 loads an APK as an extension only when **all** of these hold:
 
@@ -32,11 +32,10 @@ only use APIs the stub/app actually provide.
   all 14 extensions load. The app's `source-api` signatures
   (`Source`, `VideoSource.getVideoList`, `SManga`/`SChapter`/`Video`/
   `SubtitleTrack`) match the stub in this repo exactly.
-  Synced and verified against app **v6.4 (`v0.21.3.86`, `e7cc8bb`)**: the
-  `source-api` + `ExtensionLoader` diff since v0.21.3.27 is empty,
-  `SUPPORTED_LIB_VERSIONS` is still `listOf(2.0)`, and the `Video`
-  model is unchanged — extensions `v2.0.9`/`code 9` target that
-  release with no code changes required.
+  Current published catalog versions are `2.0.11`/`code 11` for unchanged
+  extensions and `2.0.12`/`code 12` for extensions whose parsers or shared
+  runtime code changed. `SUPPORTED_LIB_VERSIONS` remains `listOf(2.0)`,
+  and the stub `Video`/`SubtitleTrack` models match the host `source-api`.
 - **Older app builds** that already support libVersion `2.0` load the
   same APKs unchanged — extensions only use the stable
   `Source`/`VideoSource` surface and `org.json`/OkHttp classes the app
@@ -50,9 +49,8 @@ only use APIs the stub/app actually provide.
 - **Updates**: the PRIVATE installer requires `versionCode >=` the
   installed one and the **same signing key**; when both a shared and a
   private copy exist, the loader picks the higher `versionCode`.
-  Releases therefore only ever raise `versionCode` (currently `9` across all 14 extensions, synced with XianStream v6.4
-  `v0.21.3.86`, with multi-mirror Dailymotion failover across the 5
-  donghua site parsers) and must never be re-signed with a different key.
+  Releases therefore only ever raise `versionCode` (currently `11` or `12`
+  depending on the extension) and must never be re-signed with a different key.
 
 ## Site support matrix (all endpoints verified live)
 
