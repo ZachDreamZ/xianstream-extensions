@@ -1,5 +1,6 @@
 package app.xianstream.extension.all.mydonghua
 
+import app.xianstream.extension.common.DailymotionParser
 import eu.kanade.tachiyomi.source.VideoSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -88,7 +89,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
 
         val videos = mutableListOf<Video>()
         val seenStreamUrls = mutableSetOf<String>()
-        dailymotionAccessIds(expanded).forEachIndexed { mirrorIdx, accessId ->
+        DailymotionParser.accessIds(expanded).forEachIndexed { mirrorIdx, accessId ->
             runCatching { resolveDailymotion(accessId) }.getOrNull()?.forEach { candidate ->
                 val key = candidate.videoUrl ?: candidate.url
                 if (seenStreamUrls.add(key)) {
@@ -359,21 +360,6 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         return builder.toString()
     }
 
-    private fun dailymotionAccessIds(html: String): List<String> {
-        val ids = LinkedHashSet<String>()
-        for (m in DM_URL.findAll(html)) {
-            ids += m.groupValues[1]
-            if (ids.size >= 4) break
-        }
-        if (ids.size < 4) {
-            for (m in DM_DATA_VIDEO.findAll(html)) {
-                ids += m.groupValues[1]
-                if (ids.size >= 4) break
-            }
-        }
-        return ids.toList()
-    }
-
     private fun dailymotionHeaders(): Headers = headers.newBuilder()
         .set("Referer", "https://www.dailymotion.com/")
         .set("Origin", "https://www.dailymotion.com")
@@ -381,51 +367,16 @@ class MyDonghuaSource : HttpSource(), VideoSource {
 
     private fun resolveDailymotion(accessId: String): List<Video> {
         val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
-        if (payload.isBlank() || !payload.trimStart().startsWith("{")) return emptyList()
-        val root = JSONObject(payload)
-        val subtitles = parseSubtitles(root)
         val dmHeaders = dailymotionHeaders()
-        val videos = mutableListOf<Video>()
-        val seen = mutableSetOf<String>()
-
-        val qualities = root.optJSONObject("qualities") ?: return videos
-        val auto = qualities.optJSONArray("auto")
-        if (auto != null && auto.length() > 0) {
-            val item = auto.optJSONObject(0)
-            val url = item?.optString("url").orEmpty().trim()
-            if (url.isNotBlank() && seen.add(url)) {
-                videos += Video(
-                    url = url,
-                    quality = "Auto HLS",
-                    videoUrl = url,
-                    headers = dmHeaders,
-                    subtitleTracks = subtitles,
-                )
-            }
-        }
-
-        val candidates = mutableListOf<Pair<Int, String>>()
-        for (key in qualities.keys()) {
-            if (key == "auto") continue
-            val height = key.toIntOrNull() ?: 0
-            val arr = qualities.optJSONArray(key) ?: continue
-            for (i in 0 until arr.length()) {
-                val item = arr.optJSONObject(i) ?: continue
-                val streamUrl = item.optString("url").trim()
-                if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
-                candidates += height to streamUrl
-            }
-        }
-        candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
-            videos += Video(
-                url = streamUrl,
-                quality = if (height > 0) "${height}p" else "Video",
-                videoUrl = streamUrl,
+        return DailymotionParser.parseMetadata(payload).map { stream ->
+            Video(
+                url = stream.url,
+                quality = stream.quality,
+                videoUrl = stream.url,
                 headers = dmHeaders,
-                subtitleTracks = subtitles,
+                subtitleTracks = stream.subtitles.map { SubtitleTrack(url = it.url, lang = it.lang) },
             )
         }
-        return videos
     }
 
     private fun embedHostLabel(url: String): String = when {
@@ -434,21 +385,6 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         url.contains("ok.ru", ignoreCase = true) -> "OK.ru"
         url.contains("youtube", ignoreCase = true) || url.contains("youtu.be", ignoreCase = true) -> "YouTube"
         else -> url.substringAfter("://").substringBefore('/').removePrefix("www.").ifBlank { "External" }
-    }
-
-    private fun parseSubtitles(root: JSONObject): List<SubtitleTrack> {
-        val result = mutableListOf<SubtitleTrack>()
-        val seen = mutableSetOf<String>()
-        val data = root.optJSONObject("subtitles")?.optJSONObject("data") ?: return result
-        for (key in data.keys()) {
-            val entry = data.optJSONObject(key) ?: continue
-            val urls = entry.optJSONArray("urls") ?: continue
-            if (urls.length() == 0) continue
-            val subtitleUrl = urls.optString(0).trim()
-            if (subtitleUrl.isBlank() || !seen.add(subtitleUrl)) continue
-            result += SubtitleTrack(url = subtitleUrl, lang = entry.optString("label", key))
-        }
-        return result
     }
 
     private fun embedUrls(html: String): List<String> {
@@ -675,12 +611,6 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         )
         private val EPISODE_META = Regex("""<div[^>]*class=["'][^"']*episode-info[^"']*["'][^>]*>.*?<p>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
         private val WATCH_NOW = Regex("""<a[^>]*class="[^"]*watch-now[^"]*"[^>]*>""", RegexOption.IGNORE_CASE)
-
-        private val DM_URL = Regex(
-            """(?:geo\.dailymotion\.com/player/[^"']*?[?&]video=|dailymotion\.com/(?:embed/)?video/|player\.dailymotion\.com/[^"']*?[?&]video=)([A-Za-z0-9]+)""",
-            RegexOption.IGNORE_CASE,
-        )
-        private val DM_DATA_VIDEO = Regex("""data-video=["']([A-Za-z0-9]+)["']""", RegexOption.IGNORE_CASE)
 
         private val WATCH_SLUG = Regex("""^/watch/([^/]+)\.html/""")
         private val TRAILING_EPISODE_NUMBER = Regex("""(\d+)/?$""")

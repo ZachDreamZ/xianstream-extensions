@@ -8,9 +8,11 @@ on:
       - 'lib/**'
       - 'manifests/**'
       - 'scripts/generate_index.py'
+      - 'scripts/stage_apks.py'
       - 'proguard-rules.pro'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
+      - 'gradle/**'
       - '.github/workflows/build-and-publish-extensions.yml'
   workflow_dispatch:
 
@@ -21,61 +23,62 @@ jobs:
   build-extensions:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: Prepare Release Signing Keystore
+      - name: Load and verify persistent signing key
         env:
           KEYSTORE_B64: ${{ secrets.XIANSTREAM_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.XIANSTREAM_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.XIANSTREAM_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.XIANSTREAM_KEY_PASSWORD }}
         run: |
-          mkdir -p signing
-          STORE_PASS="${KEYSTORE_PASSWORD:-xianstream_ci_release_key}"
-          ALIAS="${KEY_ALIAS:-xianstream}"
-          KEY_PASS="${KEY_PASSWORD:-$STORE_PASS}"
-
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > signing/release.jks
-            echo "Loaded persistent signing keystore from GitHub Secrets."
-          else
-            echo "No XIANSTREAM_KEYSTORE_B64 secret configured; generating CI release keystore."
-            keytool -genkeypair -v \
-              -keystore signing/release.jks \
-              -storepass "$STORE_PASS" \
-              -keypass "$KEY_PASS" \
-              -alias "$ALIAS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=XianStream Extensions, OU=Video, O=XianStream, C=PH" >/dev/null 2>&1
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64}" ] || [ -z "${KEYSTORE_PASSWORD}" ] || [ -z "${KEY_ALIAS}" ] || [ -z "${KEY_PASSWORD}" ]; then
+            echo "Publishing requires XIANSTREAM_KEYSTORE_B64, XIANSTREAM_KEYSTORE_PASSWORD, XIANSTREAM_KEY_ALIAS, and XIANSTREAM_KEY_PASSWORD."
+            exit 1
           fi
 
-          FINGERPRINT=$(keytool -list -v -keystore signing/release.jks -storepass "$STORE_PASS" -alias "$ALIAS" \
+          mkdir -p signing
+          echo "$KEYSTORE_B64" | base64 --decode > signing/release.jks
+
+          FINGERPRINT=$(keytool -list -v -keystore signing/release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
             | grep "SHA256:" | head -n1 | sed 's/.*SHA256: *//' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED=$(python3 - << 'PY'
+          import json
+          from pathlib import Path
+          print(json.loads(Path("repo.json").read_text(encoding="utf-8"))["meta"]["signingKeyFingerprint"].strip().lower())
+          PY
+          )
+
+          if [ -z "$FINGERPRINT" ] || [ "$FINGERPRINT" != "$EXPECTED" ]; then
+            echo "Signing certificate fingerprint does not match the trusted repo.json fingerprint."
+            echo "expected=$EXPECTED"
+            echo "actual=$FINGERPRINT"
+            rm -rf signing
+            exit 1
+          fi
+
           echo "SIGNING_FINGERPRINT=$FINGERPRINT" >> "$GITHUB_ENV"
           echo "KEYSTORE_PATH=$PWD/signing/release.jks" >> "$GITHUB_ENV"
-          echo "RESOLVED_STORE_PASS=$STORE_PASS" >> "$GITHUB_ENV"
-          echo "RESOLVED_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
-          echo "RESOLVED_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
 
-      - name: Build all 14 hardened XianStream v2.0 extension APKs
+      - name: Build all XianStream extension APKs
         env:
+          XIANSTREAM_REQUIRE_SIGNING: "true"
           XIANSTREAM_KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
-          XIANSTREAM_KEYSTORE_PASSWORD: ${{ env.RESOLVED_STORE_PASS }}
-          XIANSTREAM_KEY_ALIAS: ${{ env.RESOLVED_KEY_ALIAS }}
-          XIANSTREAM_KEY_PASSWORD: ${{ env.RESOLVED_KEY_PASS }}
+          XIANSTREAM_KEYSTORE_PASSWORD: ${{ secrets.XIANSTREAM_KEYSTORE_PASSWORD }}
+          XIANSTREAM_KEY_ALIAS: ${{ secrets.XIANSTREAM_KEY_ALIAS }}
+          XIANSTREAM_KEY_PASSWORD: ${{ secrets.XIANSTREAM_KEY_PASSWORD }}
         run: |
-          gradle \
+          ./gradlew \
             :extensions:youtube-donghua:assembleRelease \
             :extensions:rss-video-feed:assembleRelease \
             :extensions:jellyfin-emby:assembleRelease \
@@ -92,38 +95,9 @@ jobs:
             :extensions:misterdonghua:assembleRelease \
             --stacktrace
 
-      - name: Stage APKs & Verify Huawei/Android v2+v3 Signatures
+      - name: Stage APKs and verify signatures
         run: |
-          mkdir -p apk
-          rm -f apk/*.apk
-          cp extensions/youtube-donghua/build/outputs/apk/release/youtube-donghua-release.apk \
-             apk/xianstream-all.youtubedonghua-v2.0.6.apk
-          cp extensions/rss-video-feed/build/outputs/apk/release/rss-video-feed-release.apk \
-             apk/xianstream-all.rssvideofeed-v2.0.6.apk
-          cp extensions/jellyfin-emby/build/outputs/apk/release/jellyfin-emby-release.apk \
-             apk/xianstream-all.jellyfinemby-v2.0.6.apk
-          cp extensions/plex-donghua/build/outputs/apk/release/plex-donghua-release.apk \
-             apk/xianstream-all.plexdonghua-v2.0.6.apk
-          cp extensions/webdav-nas/build/outputs/apk/release/webdav-nas-release.apk \
-             apk/xianstream-all.webdavnas-v2.0.6.apk
-          cp extensions/internet-archive/build/outputs/apk/release/internet-archive-release.apk \
-             apk/xianstream-all.internetarchive-v2.0.6.apk
-          cp extensions/peertube-animation/build/outputs/apk/release/peertube-animation-release.apk \
-             apk/xianstream-all.peertubeanimation-v2.0.6.apk
-          cp extensions/m3u-playlist/build/outputs/apk/release/m3u-playlist-release.apk \
-             apk/xianstream-all.m3uplaylist-v2.0.6.apk
-          cp extensions/lucifer-donghua/build/outputs/apk/release/lucifer-donghua-release.apk \
-             apk/xianstream-all.luciferdonghua-v2.0.8.apk
-          cp extensions/donghuastream/build/outputs/apk/release/donghuastream-release.apk \
-             apk/xianstream-all.donghuastream-v2.0.8.apk
-          cp extensions/mydonghua/build/outputs/apk/release/mydonghua-release.apk \
-             apk/xianstream-all.mydonghua-v2.0.6.apk
-          cp extensions/anime4i/build/outputs/apk/release/anime4i-release.apk \
-             apk/xianstream-all.anime4i-v2.0.8.apk
-          cp extensions/donghuakai/build/outputs/apk/release/donghuakai-release.apk \
-             apk/xianstream-all.donghuakai-v2.0.6.apk
-          cp extensions/misterdonghua/build/outputs/apk/release/misterdonghua-release.apk \
-             apk/xianstream-all.misterdonghua-v2.0.8.apk
+          python3 scripts/stage_apks.py
 
           DEXDUMP=$(find "${ANDROID_HOME}/build-tools" -name dexdump | sort -V | tail -n1)
           for apk in apk/*.apk; do
@@ -145,24 +119,32 @@ jobs:
           for apk in apk/*.apk; do
             echo "Verifying $apk..."
             "$APKSIGNER" verify --verbose --print-certs "$apk" | grep -E "Verified using v[123]|SHA-256 digest"
+            CERT=$("$APKSIGNER" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest/ {print tolower($2); exit}' | tr -d ':')
+            if [ "$CERT" != "$SIGNING_FINGERPRINT" ]; then
+              echo "APK $apk certificate $CERT does not match trusted fingerprint $SIGNING_FINGERPRINT"
+              exit 1
+            fi
           done
 
-      - name: Sync repo.json fingerprint & regenerate index.min.json
+      - name: Confirm trusted fingerprint and regenerate index.min.json
         run: |
           python3 - << 'EOF'
-          import json, os
+          import json
+          import os
           from pathlib import Path
-          p = Path("repo.json")
-          data = json.loads(p.read_text(encoding="utf-8"))
-          data["meta"]["signingKeyFingerprint"] = os.environ["SIGNING_FINGERPRINT"]
-          p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          data = json.loads(Path("repo.json").read_text(encoding="utf-8"))
+          expected = data["meta"]["signingKeyFingerprint"].strip().lower()
+          actual = os.environ["SIGNING_FINGERPRINT"].strip().lower()
+          if actual != expected:
+              raise SystemExit(f"Refusing to publish: fingerprint {actual} != trusted {expected}")
           EOF
           python3 scripts/generate_index.py
+          python3 scripts/health_check.py --static-only --strict
 
-      - name: Commit built APKs and updated index
+      - name: Commit built APKs, deletions, and updated index
         run: |
           rm -rf signing
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apk/*.apk index.min.json repo.json
-          git diff --cached --quiet || (git commit -m "Publish verified XianStream v2.0 extension APKs (14 extensions) [skip ci]" && git push)
+          git add -A apk index.min.json repo.json
+          git diff --cached --quiet || (git commit -m "Publish verified XianStream extension APKs [skip ci]" && git push)

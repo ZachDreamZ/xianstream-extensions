@@ -1,5 +1,6 @@
 package app.xianstream.extension.all.donghuakai
 
+import app.xianstream.extension.common.DailymotionParser
 import eu.kanade.tachiyomi.source.VideoSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -113,7 +114,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
                 if (embedUrl.contains("dailymotion", ignoreCase = true)) 0 else 1
             }
             for ((embedUrl, prefix) in sortedEmbeds) {
-                val accessId = DM_SHORT_ID.find(embedUrl)?.groupValues?.get(1)
+                val accessId = DailymotionParser.firstAccessId(embedUrl)
                 if (accessId != null) {
                     runCatching { videos += resolveDailymotion(accessId, prefix) }
                 }
@@ -257,66 +258,17 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
         .build()
 
     private fun resolveDailymotion(accessId: String, prefix: String): List<Video> {
-        val root = parseJsonObject(executeText("https://www.dailymotion.com/player/metadata/video/$accessId"))
-        val qualities = root.optJSONObject("qualities") ?: return emptyList()
-        val subtitles = parseSubtitles(root)
+        val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
         val dmHeaders = dailymotionHeaders()
-        val videos = mutableListOf<Video>()
-        val seen = mutableSetOf<String>()
-        val labelPrefix = prefix.ifBlank { null }?.let { "$it • " } ?: ""
-
-        val auto = qualities.optJSONArray("auto")
-        if (auto != null && auto.length() > 0) {
-            val item = auto.optJSONObject(0)
-            val streamUrl = item?.optString("url").orEmpty().trim()
-            if (streamUrl.isNotBlank() && seen.add(streamUrl)) {
-                videos += Video(
-                    url = streamUrl,
-                    quality = "${labelPrefix}Auto HLS",
-                    videoUrl = streamUrl,
-                    headers = dmHeaders,
-                    subtitleTracks = subtitles,
-                )
-            }
-        }
-
-        val candidates = mutableListOf<Pair<Int, String>>()
-        for (key in qualities.keys()) {
-            if (key == "auto") continue
-            val height = key.toIntOrNull() ?: 0
-            val arr = qualities.optJSONArray(key) ?: continue
-            for (i in 0 until arr.length()) {
-                val item = arr.optJSONObject(i) ?: continue
-                val streamUrl = item.optString("url").trim()
-                if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
-                candidates += height to streamUrl
-            }
-        }
-        candidates.sortedByDescending { it.first }.forEach { (height, streamUrl) ->
-            videos += Video(
-                url = streamUrl,
-                quality = if (height > 0) "${labelPrefix}${height}p" else "${labelPrefix}Video",
-                videoUrl = streamUrl,
+        return DailymotionParser.parseMetadata(payload, prefix).map { stream ->
+            Video(
+                url = stream.url,
+                quality = stream.quality,
+                videoUrl = stream.url,
                 headers = dmHeaders,
-                subtitleTracks = subtitles,
+                subtitleTracks = stream.subtitles.map { SubtitleTrack(url = it.url, lang = it.lang) },
             )
         }
-        return videos
-    }
-
-    private fun parseSubtitles(root: JSONObject): List<SubtitleTrack> {
-        val result = mutableListOf<SubtitleTrack>()
-        val seen = mutableSetOf<String>()
-        val data = root.optJSONObject("subtitles")?.optJSONObject("data") ?: return result
-        for (key in data.keys()) {
-            val entry = data.optJSONObject(key) ?: continue
-            val urls = entry.optJSONArray("urls") ?: continue
-            if (urls.length() == 0) continue
-            val subtitleUrl = urls.optString(0).trim()
-            if (subtitleUrl.isBlank() || !seen.add(subtitleUrl)) continue
-            result += SubtitleTrack(url = subtitleUrl, lang = entry.optString("label", key))
-        }
-        return result
     }
 
     // -------------------------------------------------------------------- helpers
@@ -434,11 +386,6 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
 
     companion object {
         private const val PAGE_SIZE = 24
-
-        private val DM_SHORT_ID = Regex(
-            """(?:geo\.dailymotion\.com/player/[^"']*?[?&]video=|dailymotion\.com/(?:embed/)?video/|player\.dailymotion\.com/[^"']*?[?&]video=)([A-Za-z0-9]+)""",
-            RegexOption.IGNORE_CASE,
-        )
 
         private val NUMERIC_ENTITY = Regex("""&#(\d+);""")
         private val HEX_ENTITY = Regex("""&#[xX]([0-9a-fA-F]+);""")

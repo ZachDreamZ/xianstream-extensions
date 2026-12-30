@@ -42,7 +42,7 @@ class ConfirmationTests(unittest.TestCase):
                 sleep.assert_called_once_with(2)
 
     def test_rate_limit_and_access_statuses_remain_warn(self):
-        for code in (403, 429, 503, 525):
+        for code in (403, 429, 503, 525, 526):
             failure = urllib.error.HTTPError("https://example.invalid", code, "fixture", None, None)
             with self.subTest(code=code), patch.object(health, "fetch_text", side_effect=failure) as fetch, \
                 patch.object(health.time, "sleep") as sleep:
@@ -130,6 +130,47 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(payload["static_errors"])
         self.assertEqual(payload["probes"], [])
+
+    def test_static_index_code_drift_fails(self):
+        index = json.loads((self.root / "index.min.json").read_text())
+        index[0]["code"] = 99
+        (self.root / "index.min.json").write_text(json.dumps(index))
+        code, payload = self.run_cli([], static_only=True)
+        self.assertEqual(code, 1)
+        self.assertIn("out of sync", " ".join(payload["static_errors"]))
+
+    def test_duplicate_and_orphan_packages_fail(self):
+        index = json.loads((self.root / "index.min.json").read_text())
+        index.extend([dict(index[0]), dict(index[0], pkg="org.example.orphan")])
+        (self.root / "index.min.json").write_text(json.dumps(index))
+        code, payload = self.run_cli([], static_only=True)
+        self.assertEqual(code, 1)
+        self.assertIn("duplicate package", " ".join(payload["static_errors"]))
+        self.assertIn("orphaned package", " ".join(payload["static_errors"]))
+
+    def test_generated_source_id_matches_but_wrong_index_id_fails(self):
+        manifest_path = self.root / "manifests" / "fixture.json"
+        index_path = self.root / "index.min.json"
+        manifest = json.loads(manifest_path.read_text())
+        source = {"name": "Fixture", "lang": "en", "baseUrl": "https://example.invalid", "versionId": 2}
+        manifest["sources"] = [source]
+        manifest_path.write_text(json.dumps(manifest))
+        expected = dict(source)
+        del expected["versionId"]
+        expected["id"] = health.generate_source_id("Fixture", "en", 2)
+        index = [dict(manifest, sources=[expected])]
+        index_path.write_text(json.dumps(index))
+        self.assertEqual(self.run_cli([], static_only=True)[0], 0)
+        expected["id"] += 1
+        index_path.write_text(json.dumps(index))
+        self.assertEqual(self.run_cli([], static_only=True)[0], 1)
+
+    def test_gradle_version_code_prefix_is_not_match(self):
+        path = self.root / "extensions" / "fixture" / "build.gradle.kts"
+        path.write_text('versionName = "2.0.1"\nversionCode = 11\n')
+        code, payload = self.run_cli([], static_only=True)
+        self.assertEqual(code, 1)
+        self.assertIn("versionCode", " ".join(payload["static_errors"]))
 
     def test_static_only_valid_exits_zero(self):
         code, payload = self.run_cli([], static_only=True)
