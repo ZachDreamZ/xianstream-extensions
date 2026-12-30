@@ -9,6 +9,7 @@ on:
       - 'manifests/**'
       - 'scripts/generate_index.py'
       - 'scripts/stage_apks.py'
+      - 'scripts/apk_cert_fingerprint.py'
       - 'proguard-rules.pro'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
@@ -119,7 +120,7 @@ jobs:
           for apk in apk/*.apk; do
             echo "Verifying $apk..."
             "$APKSIGNER" verify --verbose --print-certs "$apk" | grep -E "Verified using v[123]|SHA-256 digest"
-            CERT=$("$APKSIGNER" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest/ {print tolower($2); exit}' | tr -d ':')
+            CERT=$("$APKSIGNER" verify --print-certs "$apk" | python3 scripts/apk_cert_fingerprint.py)
             if [ "$CERT" != "$SIGNING_FINGERPRINT" ]; then
               echo "APK $apk certificate $CERT does not match trusted fingerprint $SIGNING_FINGERPRINT"
               exit 1
