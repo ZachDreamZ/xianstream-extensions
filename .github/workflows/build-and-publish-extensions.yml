@@ -119,8 +119,8 @@ jobs:
           for apk in apk/*.apk; do
             echo "Verifying $apk..."
             "$APKSIGNER" verify --verbose --print-certs "$apk" | grep -E "Verified using v[123]|SHA-256 digest"
-            CERT=$("$APKSIGNER" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest/ {print tolower($2); exit}' | tr -d ':')
-            if [ "$CERT" != "$SIGNING_FINGERPRINT" ]; then
+            CERT=$("$APKSIGNER" verify --print-certs "$apk" | awk -F': ' '/certificate SHA-256 digest:/ {print tolower($NF); exit}' | tr -d ':\r ')
+            if [ -z "$CERT" ] || [ "$CERT" != "$SIGNING_FINGERPRINT" ]; then
               echo "APK $apk certificate $CERT does not match trusted fingerprint $SIGNING_FINGERPRINT"
               exit 1
             fi
