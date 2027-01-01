@@ -174,10 +174,7 @@ abstract class AnimestreamSource : HttpSource(), VideoSource {
             }
         }
 
-    private fun dailymotionHeaders(): Headers = headers.newBuilder()
-        .set("Referer", "https://www.dailymotion.com/")
-        .set("Origin", "https://www.dailymotion.com")
-        .build()
+    private fun dailymotionHeaders(): Headers = DailymotionHeaders.playback(headers)
 
     private fun resolveDailymotion(accessId: String): List<Video> {
         val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")

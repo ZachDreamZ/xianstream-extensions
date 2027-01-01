@@ -23,6 +23,33 @@ class DailymotionParserTest {
     }
 
     @Test
+    fun parseMetadataDropsUnsafeAndNonMediaUrls() {
+        val payload = """
+            {"qualities":{
+              "auto":[{"url":"javascript:alert(1)"},{"url":"https://user:pw@cdn.example/a.m3u8"},
+                      {"type":"application/x-mpegURL","url":"https://cdn.example/master.m3u8?sig=x%2Fy"}],
+              "720":[{"type":"video/mp4","url":"http://cdn.example/720.mp4"},{"url":"https://cdn.example/720.mp4"}],
+              "480":[{"type":"text/html","url":"https://cdn.example/page"}]},
+             "subtitles":{"data":{"en":{"label":"English","urls":["","file:///etc/passwd","https://cdn.example/en.vtt"]}}}}
+        """.trimIndent()
+        val streams = DailymotionParser.parseMetadata(payload)
+        assertEquals(listOf("Auto HLS", "720p"), streams.map { it.quality })
+        assertEquals("https://cdn.example/master.m3u8?sig=x%2Fy", streams[0].url)
+        assertEquals("https://cdn.example/720.mp4", streams[1].url)
+        assertEquals(listOf("https://cdn.example/en.vtt"), streams[0].subtitles.map { it.url })
+    }
+
+    @Test
+    fun accessIdsReadEscapedEmbedsShortLinksAndDataAttributes() {
+        val html = """
+            "src":"https:\/\/geo.dailymotion.com\/player\/x.html?a=1&amp;video=x11111"
+            <a href="https://dai.ly/x22222"></a><div data-video='x33333'></div>
+        """.trimIndent()
+        assertEquals(listOf("x11111", "x22222", "x33333"), DailymotionParser.accessIds(html))
+        assertEquals("x11111", DailymotionParser.firstAccessId(html))
+    }
+
+    @Test
     fun blankOrNonJsonPayloadYieldsNoStreams() {
         assertTrue(DailymotionParser.parseMetadata("").isEmpty())
         assertTrue(DailymotionParser.parseMetadata("<html>blocked</html>").isEmpty())

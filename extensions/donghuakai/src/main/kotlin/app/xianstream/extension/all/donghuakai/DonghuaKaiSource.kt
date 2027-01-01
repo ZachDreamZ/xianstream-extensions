@@ -1,5 +1,6 @@
 package app.xianstream.extension.all.donghuakai
 
+import app.xianstream.extension.common.DailymotionHeaders
 import app.xianstream.extension.common.DailymotionParser
 import eu.kanade.tachiyomi.source.VideoSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -90,37 +91,15 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
 
         val videos = mutableListOf<Video>()
         runCatching {
-            val root = parseJsonObject(executeText("$baseUrl/api/watch/$slug/$number/token"))
-            val sources = root.optJSONObject("sources") ?: JSONObject()
-            val embeds = linkedMapOf<String, String>()
-            for (server in sources.keys()) {
-                val items = sources.optJSONArray(server) ?: continue
-                for (i in 0 until items.length()) {
-                    val item = items.optJSONObject(i) ?: continue
-                    val embedUrl = item.optString("embed_url").trim()
-                    if (embedUrl.isBlank() || embeds.containsKey(embedUrl)) continue
-                    val language = item.optString("language")
-                    val label = item.optString("label")
-                    val prefix = listOf(language, label)
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() }
-                        .distinct()
-                        .joinToString(" • ")
-                    embeds[embedUrl] = prefix
-                }
-            }
-
-            val sortedEmbeds = embeds.entries.sortedBy { (embedUrl, _) ->
-                if (embedUrl.contains("dailymotion", ignoreCase = true)) 0 else 1
-            }
-            for ((embedUrl, prefix) in sortedEmbeds) {
-                val accessId = DailymotionParser.firstAccessId(embedUrl)
-                if (accessId != null) {
-                    runCatching { videos += resolveDailymotion(accessId, prefix) }
-                }
+            val entries = KaiPlayer.entries(baseUrl, slug, number) { url, referer -> executeText(url, referer) }
+            for (entry in entries) {
+                val accessId = entry.accessId ?: continue
+                runCatching { videos += resolveDailymotion(accessId, entry.prefix) }
             }
             if (videos.isEmpty()) {
-                for ((embedUrl, prefix) in sortedEmbeds) {
+                for (entry in entries) {
+                    val embedUrl = entry.embedUrl ?: continue
+                    val prefix = entry.prefix
                     val quality = when {
                         prefix.isBlank() -> "External Embed (WebView)"
                         else -> "$prefix • External Embed (WebView)"
@@ -252,10 +231,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
             JSONObject()
         }
 
-    private fun dailymotionHeaders(): Headers = headers.newBuilder()
-        .set("Referer", "https://www.dailymotion.com/")
-        .set("Origin", "https://www.dailymotion.com")
-        .build()
+    private fun dailymotionHeaders(): Headers = DailymotionHeaders.playback(headers)
 
     private fun resolveDailymotion(accessId: String, prefix: String): List<Video> {
         val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
@@ -273,18 +249,19 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
 
     // -------------------------------------------------------------------- helpers
 
-    private fun executeText(url: String): String {
+    private fun executeText(url: String, referer: String? = null): String {
         val cleanUrl = url.trim().replace("\n", "").replace("\r", "")
         if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
             !cleanUrl.startsWith("https://", ignoreCase = true)
         ) {
             return ""
         }
-        val finalHeaders = if (headers["User-Agent"].isNullOrBlank()) {
+        val baseHeaders = if (headers["User-Agent"].isNullOrBlank()) {
             headers.newBuilder().set("User-Agent", "XianStream/2.0 (Android)").build()
         } else {
             headers
         }
+        val finalHeaders = referer?.let { baseHeaders.newBuilder().set("Referer", it).build() } ?: baseHeaders
         var lastError: Exception? = null
         val backoffs = longArrayOf(0L, 400L, 1_000L)
         for (attempt in backoffs.indices) {

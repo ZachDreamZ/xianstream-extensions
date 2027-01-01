@@ -11,8 +11,8 @@ android {
         applicationId = "app.xianstream.extension.all.donghuakai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.0.12"
+        versionCode = 13
+        versionName = "2.0.13"
     }
 
     signingConfigs {
@@ -80,4 +80,9 @@ android {
 dependencies {
     compileOnly(project(":lib:source-api-stub"))
     implementation(project(":lib:extension-common"))
+    testImplementation(project(":lib:source-api-stub"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    // gradle.properties disables the default Kotlin stdlib so release APKs do not bundle it.
+    testImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
 }

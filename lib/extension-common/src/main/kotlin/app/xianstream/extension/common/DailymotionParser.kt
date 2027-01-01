@@ -15,19 +15,26 @@ data class ParsedStream(
 
 object DailymotionParser {
     val DM_URL = Regex(
-        """(?:geo\.dailymotion\.com/player/[^"']*?[?&]video=|dailymotion\.com/(?:embed/)?video/|player\.dailymotion\.com/[^"']*?[?&]video=)([A-Za-z0-9]+)""",
+        """(?:\b(?:geo|player)\.dailymotion\.com/[^"'\s<>]*?[?&]video=|\bdailymotion\.com/(?:embed/)?video/|\bdai\.ly/)([A-Za-z0-9]{5,40})\b""",
         RegexOption.IGNORE_CASE,
     )
-    val DM_DATA_VIDEO = Regex("""data-video=["']([A-Za-z0-9]+)["']""", RegexOption.IGNORE_CASE)
+    val DM_DATA_VIDEO = Regex("""data-video\s*=\s*["']([A-Za-z0-9]{5,40})["']""", RegexOption.IGNORE_CASE)
+
+    /** Plain https URL without embedded credentials or whitespace. */
+    private val SAFE_HTTPS = Regex("""^https://[A-Za-z0-9.-]+(?::\d{1,5})?(?:[/?#]\S*)?$""", RegexOption.IGNORE_CASE)
+
+    /** Undo the JSON/HTML escaping pages apply to embed URLs (`\/`, `&amp;`). */
+    fun normalize(text: String): String = text.replace("\\/", "/").replace("&amp;", "&")
 
     fun accessIds(html: String, limit: Int = 4): List<String> {
+        val text = normalize(html)
         val ids = LinkedHashSet<String>()
-        for (match in DM_URL.findAll(html)) {
+        for (match in DM_URL.findAll(text)) {
             ids += match.groupValues[1]
             if (ids.size >= limit) break
         }
         if (ids.size < limit) {
-            for (match in DM_DATA_VIDEO.findAll(html)) {
+            for (match in DM_DATA_VIDEO.findAll(text)) {
                 ids += match.groupValues[1]
                 if (ids.size >= limit) break
             }
@@ -35,7 +42,9 @@ object DailymotionParser {
         return ids.toList()
     }
 
-    fun firstAccessId(text: String): String? = DM_URL.find(text)?.groupValues?.get(1)
+    fun firstAccessId(text: String): String? = accessIds(text, limit = 1).firstOrNull()
+
+    fun safeUrl(value: String?): String? = value?.trim()?.takeIf { SAFE_HTTPS.matches(it) }
 
     fun parseMetadata(payload: String, qualityPrefix: String = ""): List<ParsedStream> {
         if (payload.isBlank() || !payload.trimStart().startsWith("{")) return emptyList()
@@ -51,23 +60,27 @@ object DailymotionParser {
         val prefix = qualityPrefix.ifBlank { null }?.let { "$it • " } ?: ""
 
         val auto = qualities.optJSONArray("auto")
-        if (auto != null && auto.length() > 0) {
-            val item = auto.optJSONObject(0)
-            val url = item?.optString("url").orEmpty().trim()
-            if (url.isNotBlank() && seen.add(url)) {
-                videos += ParsedStream(url = url, quality = "${prefix}Auto HLS", subtitles = subtitles)
+        if (auto != null) {
+            for (i in 0 until auto.length()) {
+                val item = auto.optJSONObject(i) ?: continue
+                val url = safeUrl(item.optString("url")) ?: continue
+                if (!isMedia(url, item.optString("type"))) continue
+                if (seen.add(url)) {
+                    videos += ParsedStream(url = url, quality = "${prefix}Auto HLS", subtitles = subtitles)
+                    break
+                }
             }
         }
 
         val candidates = mutableListOf<Pair<Int, String>>()
         for (key in qualities.keys()) {
             if (key == "auto") continue
-            val height = key.toIntOrNull() ?: 0
+            val height = key.removeSuffix("p").toIntOrNull()?.takeIf { it in 1..8640 } ?: 0
             val arr = qualities.optJSONArray(key) ?: continue
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
-                val streamUrl = item.optString("url").trim()
-                if (streamUrl.isBlank() || !seen.add(streamUrl)) continue
+                val streamUrl = safeUrl(item.optString("url")) ?: continue
+                if (!isMedia(streamUrl, item.optString("type")) || !seen.add(streamUrl)) continue
                 candidates += height to streamUrl
             }
         }
@@ -88,11 +101,19 @@ object DailymotionParser {
         for (key in data.keys()) {
             val entry = data.optJSONObject(key) ?: continue
             val urls = entry.optJSONArray("urls") ?: continue
-            if (urls.length() == 0) continue
-            val subtitleUrl = urls.optString(0).trim()
-            if (subtitleUrl.isBlank() || !seen.add(subtitleUrl)) continue
+            val subtitleUrl = (0 until urls.length()).firstNotNullOfOrNull { safeUrl(urls.optString(it)) } ?: continue
+            if (!seen.add(subtitleUrl)) continue
             result += ParsedSubtitle(url = subtitleUrl, lang = entry.optString("label", key))
         }
         return result
+    }
+
+    /** Only HLS playlists and MP4 files are playable/downloadable; drop anything else. */
+    private fun isMedia(url: String, type: String): Boolean {
+        val path = url.substringBefore('?').substringBefore('#')
+        return type.contains("mpegurl", ignoreCase = true) ||
+            type.startsWith("video/mp4", ignoreCase = true) ||
+            path.endsWith(".m3u8", ignoreCase = true) ||
+            path.endsWith(".mp4", ignoreCase = true)
     }
 }
