@@ -1,150 +1,60 @@
 <div align="center">
 
-<img src="assets/banner-hero.svg" alt="XianStream Extensions — Official libVersion 2.0 Video Plugin Ecosystem" width="100%" />
+<img src="assets/extensions.webp" width="100%" alt="XianStream · Extensions" />
 
-<br />
-<br />
+**Choose the donghua websites you want to browse in XianStream.**
 
-[![Build & Verify APKs](https://img.shields.io/github/actions/workflow/status/ZachDreamZ/xianstream-extensions/build-and-publish-extensions.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=5EE6B8&label=APK%20CI&color=0F6B50)](https://github.com/ZachDreamZ/xianstream-extensions/actions)
-[![Extensions](https://img.shields.io/badge/Extensions-8_Plugins-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-extension-catalog-8-plugins)
-[![Extension API](https://img.shields.io/badge/XianStream_API-libVersion_2.0-E8C06A?style=for-the-badge&labelColor=0D1214)](https://github.com/ZachDreamZ/XianStream)
-[![Target SDK](https://img.shields.io/badge/Target_SDK-35_(Android_15)-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-huawei-appgallery--harmonyos-pure-mode-compliance)
-[![APK Signature](https://img.shields.io/badge/APK_Sig-v2_%2B_v3_Verified-E8C06A?style=for-the-badge&labelColor=0D1214)](SECURITY.md)
-[![Permissions](https://img.shields.io/badge/Permissions-0_Requested-5EE6B8?style=for-the-badge&labelColor=0D1214)](PRIVACY.md)
-[![License](https://img.shields.io/badge/License-Apache_2.0-E8C06A?style=for-the-badge&labelColor=0D1214)](LICENSE)
+[![Get the app](https://img.shields.io/badge/XianStream-Get_the_app-E8C06A?style=flat-square&labelColor=0B1B1B)](https://github.com/ZachDreamZ/XianStream/releases)
+[![Publish](https://img.shields.io/github/actions/workflow/status/ZachDreamZ/xianstream-extensions/build-and-publish-extensions.yml?branch=main&style=flat-square&label=Publish&labelColor=0B1B1B&color=5EE6B8)](https://github.com/ZachDreamZ/xianstream-extensions/actions/workflows/build-and-publish-extensions.yml)
+[![API](https://img.shields.io/badge/Extension_API-2.0-5EE6B8?style=flat-square&labelColor=0B1B1B)](COMPATIBILITY.md)
 
-<br />
-
-**Official, Huawei-hardened `libVersion 2.0` video extension repository for [XianStream](https://github.com/ZachDreamZ/XianStream).**  
-*8 donghua plugins · Zero telemetry · Zero dangerous permissions · Loaded in the XianStream host process, separate from legacy Mihon/Tachiyomi manga plugins.*
-
-<br />
-
-[Quick Install](#-quick-install-in-xianstream) • [Extension Catalog](#-extension-catalog-8-plugins) • [Architecture](#-architecture--host-loading) • [Huawei Compliance](#-huawei-appgallery--harmonyos-pure-mode-compliance) • [One-Click Publish](#-developer--maintainer-guide)
+[Install](#install) · [Catalog](#catalog) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 </div>
 
-<br />
-<img src="assets/divider-jade.svg" alt="" width="100%" />
-<br />
+## Install
 
-## ⚡ Quick Install in XianStream
-
-1. Open **XianStream** (`app.xianstream`) on your device.
-2. Navigate to **Settings → Browse → Extension repos → Add**.
-3. Paste the official repository index URL below and tap **Add**:
+1. In [XianStream](https://github.com/ZachDreamZ/XianStream/releases), open **More → Settings → Browse → Extension stores**.
+2. Add the following URL. If the store is already listed, skip this step.
 
 ```text
 https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.min.json
 ```
 
-> **Note:** Legacy Mihon / Tachiyomi `1.4` and `1.6` manga repositories are intentionally rejected by XianStream's `ExtensionLoader` (`feature: xianstream.extension`, `libVersion == 2.0`).
+3. Open **Browse → Extensions** and install the sources you want. You can update them here without reinstalling the player.
 
-<br />
-<img src="assets/divider-jade.svg" alt="" width="100%" />
-<br />
+## Catalog
 
-## 🧩 Extension Catalog (8 Plugins)
+Select an icon to visit the website. Each manifest lists the extension version, package name and source address. The [published index](index.min.json) lists the builds available in the app.
 
-<table>
-  <thead>
-    <tr>
-      <th align="center" width="76">Icon</th>
-      <th align="left">Extension</th>
-      <th align="left">Package ID &amp; Policy</th>
-      <th align="left">Capabilities</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.luciferdonghua.png" width="52" height="52" alt="Lucifer Donghua" /></td>
-      <td><strong>Lucifer Donghua</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.luciferdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.12-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.12" /></td>
-      <td>Browses the series archive and latest updates, reads <code>.eplister</code> episode lists, and resolves Dailymotion HLS masters with subtitle tracks plus mirror-embed fallbacks.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.donghuastream.png" width="52" height="52" alt="DonghuaStream" /></td>
-      <td><strong>DonghuaStream</strong><br /><sub>Lawful · Multi-subtitle Donghua Library</sub></td>
-      <td><code>app.xianstream.extension.all.donghuastream</code><br /><img src="https://img.shields.io/badge/v2.0.12-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.12" /></td>
-      <td>Series archive, latest updates, and search with paginated <code>/anime/</code> pages, full episode lists, and Dailymotion HLS resolution with subtitle tracks and embed fallbacks.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.mydonghua.png" width="52" height="52" alt="MyDonghua" /></td>
-      <td><strong>MyDonghua</strong><br /><sub>Lawful · WP REST + Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.mydonghua</code><br /><img src="https://img.shields.io/badge/v2.0.12-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.12" /></td>
-      <td>Latest updates from the <code>/wp-json/wp/v2/anime</code> REST feed, archive &amp; search cards, episode cards, base64 server buttons, and Dailymotion HLS with subtitles.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.anime4i.png" width="52" height="52" alt="Anime4i" /></td>
-      <td><strong>Anime4i</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.anime4i</code><br /><img src="https://img.shields.io/badge/v2.0.12-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.12" /></td>
-      <td>Series archive, latest updates, and search with the hardened animestream parser (`.eplister`/`.episodelist` + whole-page fallback), resolving Dailymotion HLS masters with subtitle tracks.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.animekhor.png" width="52" height="52" alt="AnimeKhor" /></td>
-      <td><strong>AnimeKhor</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.animekhor</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
-      <td>Browse and search donghua. English subtitles and offline HLS downloads depend on the episode and available streams.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.donghuafans.png" width="52" height="52" alt="DonghuaFans" /></td>
-      <td><strong>DonghuaFans</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.donghuafans</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
-      <td>Browse and search donghua. English subtitles and offline HLS downloads depend on the episode and available streams.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.donghuakai.png" width="52" height="52" alt="DonghuaKai" /></td>
-      <td><strong>DonghuaKai</strong><br /><sub>Lawful · JSON API aggregator · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.donghuakai</code><br /><img src="https://img.shields.io/badge/v2.0.12-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.12" /></td>
-      <td>JSON API browsing (`/api/series`, `/api/home`, search), episode lists from series detail, and per-episode token sources resolved to Dailymotion HLS with subtitles.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.misterdonghua.png" width="52" height="52" alt="Mister Donghua" /></td>
-      <td><strong>Mister Donghua</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
-      <td><code>app.xianstream.extension.all.misterdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.12-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.12" /></td>
-      <td>Series archive with true popular ordering (`order=popular`), latest updates and search, hardened animestream parsing with whole-page fallbacks, and Dailymotion HLS playback with subtitles.</td>
-    </tr>
-  </tbody>
-</table>
+| Icon | Source | Website | Details |
+| :---: | :--- | :--- | :--- |
+| [<img src="icon/app.xianstream.extension.all.anime4i.png" width="36" height="36" alt="Anime4i" />](https://anime4i.com) | **[Anime4i](https://anime4i.com)** | [anime4i.com](https://anime4i.com) | [Manifest](manifests/anime4i.json) |
+| [<img src="icon/app.xianstream.extension.all.animekhor.png" width="36" height="36" alt="AnimeKhor" />](https://animekhor.org) | **[AnimeKhor](https://animekhor.org)** | [animekhor.org](https://animekhor.org) | [Manifest](manifests/animekhor.json) |
+| [<img src="icon/app.xianstream.extension.all.donghuafans.png" width="36" height="36" alt="DonghuaFans" />](https://donghuafans.com) | **[DonghuaFans](https://donghuafans.com)** | [donghuafans.com](https://donghuafans.com) | [Manifest](manifests/donghuafans.json) |
+| [<img src="icon/app.xianstream.extension.all.donghuakai.png" width="36" height="36" alt="DonghuaKai" />](https://donghuakai.com) | **[DonghuaKai](https://donghuakai.com)** | [donghuakai.com](https://donghuakai.com) | [Manifest](manifests/donghuakai.json) |
+| [<img src="icon/app.xianstream.extension.all.donghuastream.png" width="36" height="36" alt="DonghuaStream" />](https://donghuastream.org) | **[DonghuaStream](https://donghuastream.org)** | [donghuastream.org](https://donghuastream.org) | [Manifest](manifests/donghuastream.json) |
+| [<img src="icon/app.xianstream.extension.all.luciferdonghua.png" width="36" height="36" alt="Lucifer Donghua" />](https://luciferdonghua.in) | **[Lucifer Donghua](https://luciferdonghua.in)** | [luciferdonghua.in](https://luciferdonghua.in) | [Manifest](manifests/lucifer-donghua.json) |
+| [<img src="icon/app.xianstream.extension.all.misterdonghua.png" width="36" height="36" alt="Mister Donghua" />](https://misterdonghua.com) | **[Mister Donghua](https://misterdonghua.com)** | [misterdonghua.com](https://misterdonghua.com) | [Manifest](manifests/misterdonghua.json) |
+| [<img src="icon/app.xianstream.extension.all.mydonghua.png" width="36" height="36" alt="MyDonghua" />](https://mydonghua.com) | **[MyDonghua](https://mydonghua.com)** | [mydonghua.com](https://mydonghua.com) | [Manifest](manifests/mydonghua.json) |
 
-<br />
-<img src="assets/divider-jade.svg" alt="" width="100%" />
-<br />
+English subtitles, video quality and offline downloads depend on the streams available for each episode. These extensions connect to independent websites and do not host video. Only access content you have permission to use.
 
-## 🏛️ Architecture & Host Loading
+## Troubleshooting
 
-<div align="center">
-  <img src="assets/architecture-flow.svg" alt="XianStream Extension Isolation & Streaming Pipeline" width="100%" />
-</div>
-
-<br />
-<img src="assets/divider-jade.svg" alt="" width="100%" />
-<br />
-
-## 🛡️ Huawei AppGallery & HarmonyOS Pure Mode Compliance
-
-<div align="center">
-  <img src="assets/huawei-compliance-badge.svg" alt="Huawei & Android 15 Compliance Strip" width="100%" />
-</div>
-
-<br />
-
-| Security & Quality Check | Implementation in `xianstream-extensions` |
+| Problem | What to check |
 | :--- | :--- |
-| **Target SDK & 64-Bit Hygiene** | `compileSdk = 35`, `targetSdk = 35`, `minSdk = 26`, pure DEX/Kotlin (`compileOnly` API stub, zero unsafe native binaries). |
-| **APK Signature Scheme v2 & v3** | Release builds enable V1 + V2 + V3 signing and run `apksigner verify --verbose --print-certs` in CI before publishing. |
-| **Zero Committed Secrets** | `.gitignore` blocks all `*.jks` / `*.keystore` files; CI loads release keys exclusively from encrypted GitHub Actions Secrets (`XIANSTREAM_KEYSTORE_B64`). |
-| **Zero Runtime Permissions** | Every extension `AndroidManifest.xml` declares **0 `<uses-permission>`** tags. |
-| **Network Security Config** | No blanket `usesCleartextTraffic="true"`. All extensions enforce HTTPS globally via `res/xml/network_security_config.xml` (LAN-only cleartext restricted to self-hosted plugins). |
-| **Backup & Data Protection** | `android:allowBackup="false"`, `android:fullBackupContent="false"`, and API 31+ `res/xml/data_extraction_rules.xml` prevent leaking user API keys/tokens. |
-| **Release Build Hardening** | `isDebuggable = false`. R8 minification stays **off** so coroutine `Continuation` signatures remain intact for the host classloader. `proguard-rules.pro` is kept as a guard if minification is re-enabled later. |
-| **Privacy & Legal Clarity** | Zero analytics/ad SDKs, documented [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), and [Apache 2.0 License](LICENSE). |
+| No sources appear | Confirm the store URL ends in `index.min.json`. XianStream uses video extensions, not Mihon or Tachiyomi manga repositories. |
+| Android blocks installation | On EMUI or HarmonyOS, try **More → Settings → Advanced → Extensions → Installer → Private**. |
+| A quality or subtitle is missing | Update the extension and check another episode. A website may offer different streams for each episode. |
 
-<br />
-<img src="assets/divider-jade.svg" alt="" width="100%" />
-<br />
+If a source still fails, [report the issue](https://github.com/ZachDreamZ/xianstream-extensions/issues) with the app version, extension version, episode and steps to reproduce. Leave out cookies and signed stream URLs.
 
-## 🛠️ Developer & Maintainer Guide
+## Development
+
+Start with the [compatibility guide](COMPATIBILITY.md) and [contribution guide](CONTRIBUTING.md). Each [source module](extensions/) has a corresponding [manifest](manifests/) and [catalog icon](icon/).
+
+The [publish workflow](.github/workflows/build-and-publish-extensions.yml) builds and verifies signed APKs before updating the catalog. Install only extensions from stores you trust.
 
 <details>
 <summary><strong>Initial keystore and GitHub Secrets setup</strong></summary>
@@ -160,12 +70,6 @@ These scripts refuse to rotate an existing signing key and never push to `main`.
 
 </details>
 
-<br />
+---
 
-<div align="center">
-
-**[Privacy Policy](PRIVACY.md)** • **[Security Policy](SECURITY.md)** • **[Contributing](CONTRIBUTING.md)** • **[XianStream App Repo](https://github.com/ZachDreamZ/XianStream)**
-
-<sub>Crafted in Jade &amp; Ink for XianStream v2.0</sub>
-
-</div>
+[Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [XianStream app](https://github.com/ZachDreamZ/XianStream)
