@@ -1,9 +1,9 @@
 # Contributing to XianStream Extensions
 
-We welcome pull requests for **lawful, open, or self-hosted** video sources targeting XianStream `libVersion 2.0`.
+We welcome pull requests for **authorized donghua websites** targeting XianStream `libVersion 2.0`.
 
 ## Guidelines
-- **Lawful sources only**: Official publisher feeds (e.g., official YouTube Atom feeds), open RSS/MRSS/JSON video catalogs, or self-hosted media servers (Jellyfin, Emby, Plex, Navidrome, NAS/WebDAV).
+- **Lawful sources only**: Use official or open-licensed donghua catalogs and respect access controls.
 - **XianStream v2.0 Contract**:
   - Manifest must declare `<uses-feature android:name="xianstream.extension" />` and `xianstream.extensionLib = "2.0"`.
   - Version name must follow `2.0.x`.

@@ -9,11 +9,11 @@ XianStream Extensions (`app.xianstream.extension.*`) are open-source, client-sid
 - No third-party analytics, crash reporting, or advertising SDKs are bundled in any extension APK.
 
 ## 2. Local-Only Configuration
-- User-entered settings (such as self-hosted Jellyfin/Emby API keys, Plex tokens, or custom RSS/YouTube feed URLs) are stored **exclusively on-device** inside Android's private `SharedPreferences` (`Context.MODE_PRIVATE`).
+- The website extensions do not require server credentials or feed configuration.
 - Cloud backup and device-to-device data extraction are explicitly disabled (`android:allowBackup="false"`, `android:fullBackupContent="false"`, and `data_extraction_rules.xml`).
 
 ## 3. Direct Network Connections
-- Network requests are sent directly from your device to the endpoints you explicitly select or configure (for example, official YouTube Atom XML feeds or your own local Jellyfin/Emby/Plex server).
+- The app connects directly to the selected donghua website and its video and subtitle providers.
 - All extensions enforce HTTPS by default via `network_security_config.xml`.
 
 ## 4. Zero Android Runtime Permissions

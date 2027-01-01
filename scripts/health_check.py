@@ -33,17 +33,11 @@ ANTIBOT_MARKERS = (
 
 ANIMESTREAM_SITES = {
     "anime4i": "https://anime4i.com",
+    "animekhor": "https://animekhor.org",
+    "donghuafans": "https://donghuafans.com",
     "donghuastream": "https://donghuastream.org",
     "lucifer-donghua": "https://luciferdonghua.in",
     "misterdonghua": "https://misterdonghua.com",
-}
-
-SELF_HOSTED_OR_CUSTOM = {
-    "jellyfin-emby",
-    "m3u-playlist",
-    "plex-donghua",
-    "rss-video-feed",
-    "webdav-nas",
 }
 
 DM_REGEX = re.compile(
@@ -248,9 +242,6 @@ def probe_animestream(ext_id: str, base_url: str, ua: str) -> ProbeResult:
 
 
 def probe_extension(ext_id: str, ua: str) -> ProbeResult:
-    if ext_id in SELF_HOSTED_OR_CUSTOM:
-        return ProbeResult(ext_id, "SKIP", 0, "Self-hosted / user-configured URL")
-
     if ext_id in ANIMESTREAM_SITES:
         return probe_animestream(ext_id, ANIMESTREAM_SITES[ext_id], ua)
 
@@ -329,69 +320,6 @@ def probe_extension(ext_id: str, ua: str) -> ProbeResult:
                 return ProbeResult(ext_id, "FAIL", int((time.monotonic() - t0) * 1000), f"{len(episodes)} eps, token had no playable source")
             stream_status, stream_detail = resolve_dailymotion_stream(dm_id, ua)
             return ProbeResult(ext_id, stream_status, int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(episodes)} eps, {stream_detail}")
-
-        if ext_id == "internet-archive":
-            code, body = fetch_text(
-                "https://archive.org/advancedsearch.php?q=mediatype:movies+AND+subject:animation&fl[]=identifier&rows=3&output=json",
-                ua,
-            )
-            docs = json.loads(body).get("response", {}).get("docs", [])
-            if not docs:
-                return ProbeResult(ext_id, "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, 0 archive docs")
-            identifier = docs[0].get("identifier")
-            _, meta_body = fetch_text(f"https://archive.org/metadata/{identifier}", ua)
-            files = json.loads(meta_body).get("files") or []
-            videos = [f.get("name", "") for f in files if str(f.get("name", "")).lower().endswith((".mp4", ".mkv", ".webm"))]
-            if not videos:
-                return ProbeResult(ext_id, "FAIL", int((time.monotonic() - t0) * 1000), f"{identifier} metadata had 0 video files")
-            stream = f"https://archive.org/download/{identifier}/{videos[0]}"
-            return ProbeResult(ext_id, "OK", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(docs)} docs, {len(videos)} videos, {stream}")
-
-        if ext_id == "peertube-animation":
-            code, body = fetch_text("https://peertube.tv/api/v1/videos?sort=-views&nsfw=false&count=3", ua)
-            data = json.loads(body).get("data", [])
-            if not data:
-                return ProbeResult(ext_id, "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, 0 PeerTube videos")
-            uuid = data[0].get("uuid")
-            _, detail_body = fetch_text(f"https://peertube.tv/api/v1/videos/{uuid}", ua)
-            detail = json.loads(detail_body)
-            playlists = detail.get("streamingPlaylists") or []
-            files = detail.get("files") or []
-            stream = ""
-            for playlist in playlists:
-                stream = str(playlist.get("playlistUrl") or "")
-                if stream:
-                    break
-            if not stream:
-                for item in files:
-                    stream = str(item.get("fileUrl") or item.get("fileDownloadUrl") or "")
-                    if stream:
-                        break
-            if not stream:
-                return ProbeResult(ext_id, "FAIL", int((time.monotonic() - t0) * 1000), f"{uuid} had no HLS/MP4 stream")
-            return ProbeResult(ext_id, "OK", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(data)} videos, stream {stream}")
-
-        if ext_id == "youtube-donghua":
-            code, xml = fetch_text("https://www.youtube.com/feeds/videos.xml?channel_id=UCQFyMGc6h30NMCd6HCk0ZPA", ua)
-            entries = re.findall(r"<yt:videoId>([^<]+)</yt:videoId>", xml)
-            if not entries:
-                return ProbeResult(ext_id, "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, 0 Atom video entries")
-            video_id = entries[0]
-            try:
-                _, inv_body = fetch_text(f"https://inv.nadeko.net/api/v1/videos/{video_id}", ua)
-                inv = json.loads(inv_body)
-                streams = (inv.get("formatStreams") or []) + (inv.get("adaptiveFormats") or [])
-                playable = [s.get("url") for s in streams if s.get("url")]
-                if playable:
-                    return ProbeResult(ext_id, "OK", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(entries)} videos, Invidious stream")
-            except Exception as exc:
-                return ProbeResult(
-                    ext_id,
-                    "WARN",
-                    int((time.monotonic() - t0) * 1000),
-                    f"HTTP {code}, {len(entries)} videos, stream resolver unavailable ({str(exc)[:40]})",
-                )
-            return ProbeResult(ext_id, "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, {len(entries)} videos, no public stream URL")
 
         return ProbeResult(ext_id, "SKIP", 0, "No probe defined")
     except urllib.error.HTTPError as exc:

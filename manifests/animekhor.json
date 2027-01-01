@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: AnimeKhor",
+  "pkg": "app.xianstream.extension.all.animekhor",
+  "apk": "xianstream-all.animekhor-v2.0.1.apk",
+  "lang": "en",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "AnimeKhor",
+      "lang": "en",
+      "baseUrl": "https://animekhor.org",
+      "versionId": 1
+    }
+  ]
+}

@@ -29,7 +29,7 @@ only use APIs the stub/app actually provide.
 ## Which app versions work
 
 - **Current app builds** (libVersion `2.0` in `SUPPORTED_LIB_VERSIONS`):
-  all 14 extensions load. The app's `source-api` signatures
+  the donghua website extensions can load. The app's `source-api` signatures
   (`Source`, `VideoSource.getVideoList`, `SManga`/`SChapter`/`Video`/
   `SubtitleTrack`) match the stub in this repo exactly.
   Current published catalog versions are `2.0.11`/`code 11` for unchanged
@@ -52,7 +52,7 @@ only use APIs the stub/app actually provide.
   Releases therefore only ever raise `versionCode` (currently `11` or `12`
   depending on the extension) and must never be re-signed with a different key.
 
-## Site support matrix (all endpoints verified live)
+## Site support matrix
 
 | Source | Lawful | Browsing | Episodes | Playback | Known site-side gaps |
 | --- | --- | --- | --- | --- | --- |
@@ -60,6 +60,8 @@ only use APIs the stub/app actually provide.
 | DonghuaStream | ✓ | same pattern | same parser | Dailymotion HLS + subs, mirror embeds | Some series only host recent eps (e.g. Peerless starts at ep273; older eps 404 on-site) |
 | MyDonghua | ✓ | WP REST `/wp-json/wp/v2/anime` + HTML archive/search | `.episode-card` lists | Dailymotion HLS + subs | Season posts render a window (latest 56); older numbers belong to earlier season posts |
 | Anime4i | ✓ | `/anime/`, `?order=update`, `/?s=` | same animestream parser | Dailymotion HLS + subs, mirror embeds | — |
+| AnimeKhor | ✓ | Series archive and search | Episode pages | Dailymotion HLS | Subtitle languages and resolutions vary |
+| DonghuaFans | ✓ | Series archive and search | Episode pages | Dailymotion HLS | Captions may be auto-generated |
 | DonghuaKai | ✓ | JSON `/api/series`, `/api/home`, `?search=` | `/api/series/<slug>` episodes | `/api/watch/<slug>/<n>/token` → Dailymotion HLS + subs | Token sources vary per episode/server |
 | Mister Donghua | ✓ | `/anime/`, `?order=popular`/`update`, `/?s=` | same animestream parser | Dailymotion HLS + subs, `/v/N/` mirror embeds | `misterdonghua.in` is a player shell only — catalog is on `.com` |
 

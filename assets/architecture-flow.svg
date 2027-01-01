@@ -35,9 +35,9 @@
   <!-- Box 3: VideoSource Plugins -->
   <rect x="644" y="72" width="236" height="145" rx="14" fill="url(#cardBg)" stroke="#5EE6B8" stroke-opacity="0.55" stroke-width="1.5"/>
   <text x="762" y="104" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#5EE6B8">3. VideoSource Plugins</text>
-  <text x="762" y="132" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#DCEAE6">Official YouTube Channels</text>
-  <text x="762" y="154" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#DCEAE6">RSS / MRSS / JSON Feeds</text>
-  <text x="762" y="176" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#DCEAE6">Jellyfin / Emby &amp; Plex LAN</text>
+  <text x="762" y="132" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#DCEAE6">Donghua websites</text>
+  <text x="762" y="154" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#DCEAE6">Series and episode pages</text>
+  <text x="762" y="176" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#DCEAE6">HLS streams and subtitles</text>
 
   <!-- Arrow 3->4 -->
   <path d="M884,144 L928,144" stroke="#E8C06A" stroke-width="2.5" fill="none"/>

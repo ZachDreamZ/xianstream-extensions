@@ -1,13 +1,13 @@
 name: Lawful Extension Request
-description: Suggest a new official channel, open RSS/JSON catalog, or self-hosted media server plugin
+description: Suggest a new donghua website with authorized streaming
 title: "[Extension]: "
 labels: ["enhancement"]
 body:
   - type: input
     id: source_name
     attributes:
-      label: Source / Media Server Name
-      placeholder: "e.g., WebDAV NAS, Official Publisher Feed, Emby Plugin"
+      label: Donghua Website
+      placeholder: "e.g., Official Donghua Publisher"
     validations:
       required: true
   - type: input
@@ -22,5 +22,5 @@ body:
     attributes:
       label: Compliance Confirmation
       options:
-        - label: This is an official, open-licensed, or self-hosted media source (no unauthorized streaming sites).
+        - label: This is an official or open-licensed donghua source (no unauthorized streaming sites).
           required: true

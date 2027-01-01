@@ -79,18 +79,12 @@ jobs:
           XIANSTREAM_KEY_PASSWORD: ${{ secrets.XIANSTREAM_KEY_PASSWORD }}
         run: |
           ./gradlew \
-            :extensions:youtube-donghua:assembleRelease \
-            :extensions:rss-video-feed:assembleRelease \
-            :extensions:jellyfin-emby:assembleRelease \
-            :extensions:plex-donghua:assembleRelease \
-            :extensions:webdav-nas:assembleRelease \
-            :extensions:internet-archive:assembleRelease \
-            :extensions:peertube-animation:assembleRelease \
-            :extensions:m3u-playlist:assembleRelease \
             :extensions:lucifer-donghua:assembleRelease \
             :extensions:donghuastream:assembleRelease \
             :extensions:mydonghua:assembleRelease \
             :extensions:anime4i:assembleRelease \
+            :extensions:animekhor:assembleRelease \
+            :extensions:donghuafans:assembleRelease \
             :extensions:donghuakai:assembleRelease \
             :extensions:misterdonghua:assembleRelease \
             --stacktrace

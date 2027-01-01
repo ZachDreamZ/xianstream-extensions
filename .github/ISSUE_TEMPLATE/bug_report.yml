@@ -8,10 +8,14 @@ body:
     attributes:
       label: Extension
       options:
-        - Official YouTube Donghua
-        - RSS & JSON Video Feeds
-        - Jellyfin & Emby
-        - Plex Donghua
+        - Anime4i
+        - AnimeKhor
+        - DonghuaFans
+        - DonghuaKai
+        - DonghuaStream
+        - Lucifer Donghua
+        - Mister Donghua
+        - MyDonghua
     validations:
       required: true
   - type: input

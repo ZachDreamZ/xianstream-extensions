@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: DonghuaFans",
+  "pkg": "app.xianstream.extension.all.donghuafans",
+  "apk": "xianstream-all.donghuafans-v2.0.1.apk",
+  "lang": "en",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "DonghuaFans",
+      "lang": "en",
+      "baseUrl": "https://donghuafans.com",
+      "versionId": 1
+    }
+  ]
+}

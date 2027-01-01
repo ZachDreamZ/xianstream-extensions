@@ -6,7 +6,7 @@
 <br />
 
 [![Build & Verify APKs](https://img.shields.io/github/actions/workflow/status/ZachDreamZ/xianstream-extensions/build-and-publish-extensions.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=5EE6B8&label=APK%20CI&color=0F6B50)](https://github.com/ZachDreamZ/xianstream-extensions/actions)
-[![Extensions](https://img.shields.io/badge/Extensions-14_Plugins-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-extension-catalog-v201)
+[![Extensions](https://img.shields.io/badge/Extensions-8_Plugins-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-extension-catalog-8-plugins)
 [![Extension API](https://img.shields.io/badge/XianStream_API-libVersion_2.0-E8C06A?style=for-the-badge&labelColor=0D1214)](https://github.com/ZachDreamZ/XianStream)
 [![Target SDK](https://img.shields.io/badge/Target_SDK-35_(Android_15)-5EE6B8?style=for-the-badge&labelColor=0D1214)](#-huawei-appgallery--harmonyos-pure-mode-compliance)
 [![APK Signature](https://img.shields.io/badge/APK_Sig-v2_%2B_v3_Verified-E8C06A?style=for-the-badge&labelColor=0D1214)](SECURITY.md)
@@ -16,11 +16,11 @@
 <br />
 
 **Official, Huawei-hardened `libVersion 2.0` video extension repository for [XianStream](https://github.com/ZachDreamZ/XianStream).**  
-*14 lawful plugins · Zero telemetry · Zero dangerous permissions · Loaded in the XianStream host process, separate from legacy Mihon/Tachiyomi manga plugins.*
+*8 donghua plugins · Zero telemetry · Zero dangerous permissions · Loaded in the XianStream host process, separate from legacy Mihon/Tachiyomi manga plugins.*
 
 <br />
 
-[Quick Install](#-quick-install-in-xianstream) • [Extension Catalog](#-extension-catalog-14-plugins) • [Architecture](#-architecture--host-loading) • [Huawei Compliance](#-huawei-appgallery--harmonyos-pure-mode-compliance) • [One-Click Publish](#-developer--maintainer-guide)
+[Quick Install](#-quick-install-in-xianstream) • [Extension Catalog](#-extension-catalog-8-plugins) • [Architecture](#-architecture--host-loading) • [Huawei Compliance](#-huawei-appgallery--harmonyos-pure-mode-compliance) • [One-Click Publish](#-developer--maintainer-guide)
 
 </div>
 
@@ -44,7 +44,7 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
 <img src="assets/divider-jade.svg" alt="" width="100%" />
 <br />
 
-## 🧩 Extension Catalog (14 Plugins)
+## 🧩 Extension Catalog (8 Plugins)
 
 <table>
   <thead>
@@ -56,54 +56,6 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
     </tr>
   </thead>
   <tbody>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.youtubedonghua.png" width="52" height="52" alt="Official YouTube Donghua" /></td>
-      <td><strong>Official YouTube Donghua</strong><br /><sub>7 Verified Official Channels</sub></td>
-      <td><code>app.xianstream.extension.all.youtubedonghua</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.11" /></td>
-      <td>Pre-loaded with <strong>Made By Bilibili</strong>, <strong>Tencent Video Animation</strong>, <strong>YOUKU English Animation</strong>, <strong>iQIYI Animation</strong>, <strong>Muse Asia</strong>, <strong>Muse Philippines</strong>, and <strong>Ani-One Asia</strong> Atom feeds + custom channels &amp; Piped resolver.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.rssvideofeed.png" width="52" height="52" alt="RSS & JSON Video Feeds" /></td>
-      <td><strong>RSS &amp; JSON Video Feeds</strong><br /><sub>MRSS · Atom · JSON Feed v1.1</sub></td>
-      <td><code>app.xianstream.extension.all.rssvideofeed</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.11" /></td>
-      <td>Universal video feed reader supporting RSS <code>&lt;enclosure&gt;</code>, Media RSS <code>&lt;media:content&gt;</code>, and JSON Feed <code>attachments[]</code> with direct MP4/MKV/HLS playback and VTT/SRT/ASS subtitle tracks.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.jellyfinemby.png" width="52" height="52" alt="Jellyfin & Emby" /></td>
-      <td><strong>Jellyfin &amp; Emby</strong><br /><sub>Self-Hosted Media Server</sub></td>
-      <td><code>app.xianstream.extension.all.jellyfinemby</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.11" /></td>
-      <td>Direct lossless streaming (<code>static=true</code>) from your personal Jellyfin/Emby Donghua library with HLS fallback, optional library filtering, and external subtitle loading.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.plexdonghua.png" width="52" height="52" alt="Plex Donghua" /></td>
-      <td><strong>Plex Donghua</strong><br /><sub>Self-Hosted Plex Server</sub></td>
-      <td><code>app.xianstream.extension.all.plexdonghua</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.11" /></td>
-      <td>Connects via <code>X-Plex-Token</code>, auto-discovers TV/Donghua sections, and streams original lossless <code>/library/parts/...</code> files with sidecar subtitles.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.webdavnas.png" width="52" height="52" alt="WebDAV & NAS Direct" /></td>
-      <td><strong>WebDAV &amp; NAS Direct</strong><br /><sub>Nextcloud · Synology · rclone</sub></td>
-      <td><code>app.xianstream.extension.all.webdavnas</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.11" /></td>
-      <td>Browses WebDAV series folders via <code>PROPFIND</code>, detects <code>poster.jpg</code>/<code>cover.jpg</code> art, pairs matching <code>.srt</code>/<code>.ass</code>/<code>.vtt</code> subtitles, and streams lossless MP4/MKV/WebM/HLS with HTTP Basic Auth.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.internetarchive.png" width="52" height="52" alt="Internet Archive Animation" /></td>
-      <td><strong>Internet Archive Animation</strong><br /><sub>Public Domain &amp; CC Catalog</sub></td>
-      <td><code>app.xianstream.extension.all.internetarchive</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.11" /></td>
-      <td>Uses <code>archive.org</code>'s official Advanced Search &amp; Metadata JSON APIs to browse and stream public-domain and Creative Commons animation in original MP4/MKV with matched subtitles.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.peertubeanimation.png" width="52" height="52" alt="PeerTube Open Animation" /></td>
-      <td><strong>PeerTube Open Animation</strong><br /><sub>Federated Open Video API</sub></td>
-      <td><code>app.xianstream.extension.all.peertubeanimation</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.11" /></td>
-      <td>Connects to any public PeerTube REST API v1 instance to browse independent &amp; CC animation, resolving HLS master playlists, direct MP4 files, and WebVTT captions.</td>
-    </tr>
-    <tr>
-      <td align="center"><img src="icon/app.xianstream.extension.all.m3uplaylist.png" width="52" height="52" alt="M3U / M3U8 Playlists" /></td>
-      <td><strong>M3U / M3U8 Playlists</strong><br /><sub>Personal &amp; Open Playlists</sub></td>
-      <td><code>app.xianstream.extension.all.m3uplaylist</code><br /><img src="https://img.shields.io/badge/v2.0.11-HTTPS_%2B_LAN-B88938?style=flat-square" alt="v2.0.11" /></td>
-      <td>Parses one or more M3U/M3U8 playlists, groups <code>#EXTINF</code> entries by <code>group-title</code> with <code>tvg-logo</code> artwork, and streams HLS/DASH/MP4/MKV entries directly.</td>
-    </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.luciferdonghua.png" width="52" height="52" alt="Lucifer Donghua" /></td>
       <td><strong>Lucifer Donghua</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
@@ -127,6 +79,18 @@ https://raw.githubusercontent.com/ZachDreamZ/xianstream-extensions/main/index.mi
       <td><strong>Anime4i</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
       <td><code>app.xianstream.extension.all.anime4i</code><br /><img src="https://img.shields.io/badge/v2.0.12-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.12" /></td>
       <td>Series archive, latest updates, and search with the hardened animestream parser (`.eplister`/`.episodelist` + whole-page fallback), resolving Dailymotion HLS masters with subtitle tracks.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.animekhor.png" width="52" height="52" alt="AnimeKhor" /></td>
+      <td><strong>AnimeKhor</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
+      <td><code>app.xianstream.extension.all.animekhor</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td>Browse and search donghua. English subtitles and offline HLS downloads depend on the episode and available streams.</td>
+    </tr>
+    <tr>
+      <td align="center"><img src="icon/app.xianstream.extension.all.donghuafans.png" width="52" height="52" alt="DonghuaFans" /></td>
+      <td><strong>DonghuaFans</strong><br /><sub>Lawful · animestream catalogue · Dailymotion HLS</sub></td>
+      <td><code>app.xianstream.extension.all.donghuafans</code><br /><img src="https://img.shields.io/badge/v2.0.1-HTTPS_Only-0F6B50?style=flat-square" alt="v2.0.1" /></td>
+      <td>Browse and search donghua. English subtitles and offline HLS downloads depend on the episode and available streams.</td>
     </tr>
     <tr>
       <td align="center"><img src="icon/app.xianstream.extension.all.donghuakai.png" width="52" height="52" alt="DonghuaKai" /></td>

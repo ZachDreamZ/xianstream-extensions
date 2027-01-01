@@ -46,15 +46,15 @@ class ConfirmationTests(unittest.TestCase):
             failure = urllib.error.HTTPError("https://example.invalid", code, "fixture", None, None)
             with self.subTest(code=code), patch.object(health, "fetch_text", side_effect=failure) as fetch, \
                 patch.object(health.time, "sleep") as sleep:
-                result = health.probe_with_confirmation("internet-archive", "fixture-UA")
+                result = health.probe_with_confirmation("animekhor", "fixture-UA")
                 self.assertEqual(result.status, "WARN")
                 self.assertEqual(result.attempts, 1)
                 fetch.assert_called_once()
                 sleep.assert_not_called()
 
-    def test_configured_source_skip_no_network(self):
+    def test_unknown_source_skip_no_network(self):
         with patch.object(health, "fetch_text") as fetch:
-            result = health.probe_with_confirmation("jellyfin-emby", "fixture-UA")
+            result = health.probe_with_confirmation("unknown-source", "fixture-UA")
             self.assertEqual(result.status, "SKIP")
             fetch.assert_not_called()
 
