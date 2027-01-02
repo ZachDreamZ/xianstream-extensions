@@ -5,6 +5,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnimestreamParserTest {
+    @Test
+    fun episodeLabelsRespectSourceFields() {
+        assertEquals("25", EpisodeLabels.number("25 (Good Sub)(4K)+(Download Link)", "", ""))
+        assertEquals("16", EpisodeLabels.number("16 [4K]", "", ""))
+        assertEquals("02 & 03", EpisodeLabels.number("02 & 03", "02", ""))
+        assertEquals("Episode 02 & 03", EpisodeLabels.name("", "02 & 03"))
+        assertEquals("Episode 74", EpisodeLabels.name("Episode 74", "74"))
+        assertEquals("Episode 3 English Subtitles", EpisodeLabels.name("Episode 3 English Subtitles", "3"))
+        assertEquals("290", EpisodeLabels.number("", "", "Perfect World Episode 290 English Subtitles"))
+        assertEquals("28", EpisodeLabels.number("", "", "Ep 28 ・ April 19, 2026"))
+        assertEquals("Episode 7", EpisodeLabels.name("null", "7"))
+        assertEquals("Episode 7 — Reunion", EpisodeLabels.name("Reunion", "7"))
+    }
+
+    @Test
+    fun emptyLinkDoesNotBorrowNextEpisodeOrUseSeasonAsEpisode() {
+        val slug = "a-will-eternal-season-4"
+        val html = """
+            <a href="$baseUrl/$slug-episode-25/"><div class="epl-title">​</div></a>
+            <a href="$baseUrl/$slug-episode-24/">
+              <div class="epl-title">A Will Eternal Season 4</div>
+              <div class="epl-date">December 22, 2026</div>
+            </a>
+        """.trimIndent()
+        val episodes = AnimestreamParser.parseEpisodes(html, "/anime/$slug/", baseUrl)
+        assertEquals(listOf(25f, 24f), episodes.map { it.chapterNumber })
+        assertEquals("Episode 25", episodes.first().name)
+        assertEquals(0L, episodes.first().dateUpload)
+        assertTrue(episodes.last().name.startsWith("Episode 24"))
+        assertTrue(episodes.last().dateUpload > 0)
+    }
+
     private val baseUrl = "https://anime4i.com"
 
     @Test

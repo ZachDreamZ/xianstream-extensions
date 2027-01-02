@@ -133,14 +133,13 @@ object AnimestreamParser {
             val number = divText(inner, "epl-num")
             val title = divText(inner, "epl-title")
             val date = divText(inner, "epl-date")
-            val hrefNumber = SLUG_EPISODE_NUMBER.find(href)?.groupValues?.get(1).orEmpty()
-            val resolvedName = title.ifBlank { number }
-                .ifBlank { if (hrefNumber.isNotBlank()) "Episode $hrefNumber" else "Episode" }
+            val hrefNumber = SLUG_EPISODE_NUMBER.find(key.substringBefore("?"))?.groupValues?.get(1).orEmpty()
+            val label = EpisodeLabels.number(number, hrefNumber, title)
 
             found[key] = ParsedEpisode(
                 url = key,
-                name = resolvedName,
-                chapterNumber = chapterNumber(number, title, hrefNumber),
+                name = EpisodeLabels.name(title, label),
+                chapterNumber = chapterNumber(label),
                 dateUpload = parseDate(date),
             )
         }
@@ -161,21 +160,18 @@ object AnimestreamParser {
                 val key = relative(href, baseUrl)
                 if (found.containsKey(key)) continue
 
-                val tail = html.substring(
-                    match.range.last + 1,
-                    minOf(html.length, match.range.last + 900),
-                )
+                val tail = EpisodeLabels.linkBody(html, match.range.last + 1)
                 val title = divText(tail, "epl-title")
                 val numberText = divText(tail, "epl-num")
                 val date = divText(tail, "epl-date")
-                val hrefNumber = SLUG_EPISODE_NUMBER.find(href)?.groupValues?.get(1).orEmpty()
+                val hrefNumber = SLUG_EPISODE_NUMBER.find(key.substringBefore("?"))?.groupValues?.get(1).orEmpty()
                 if (hrefNumber.isBlank() && title.isBlank() && numberText.isBlank()) continue
 
+                val label = EpisodeLabels.number(numberText, hrefNumber, title)
                 found[key] = ParsedEpisode(
                     url = key,
-                    name = title.ifBlank { numberText }
-                        .ifBlank { if (hrefNumber.isNotBlank()) "Episode $hrefNumber" else "Episode" },
-                    chapterNumber = chapterNumber(numberText, title, hrefNumber),
+                    name = EpisodeLabels.name(title, label),
+                    chapterNumber = chapterNumber(label),
                     dateUpload = parseDate(date),
                 )
             }

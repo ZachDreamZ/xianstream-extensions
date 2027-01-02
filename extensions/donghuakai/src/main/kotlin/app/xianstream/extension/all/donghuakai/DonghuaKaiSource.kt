@@ -1,5 +1,6 @@
 package app.xianstream.extension.all.donghuakai
 
+import app.xianstream.extension.common.EpisodeLabels
 import app.xianstream.extension.common.DailymotionHeaders
 import app.xianstream.extension.common.ArchiveMirrors
 import app.xianstream.extension.common.DailymotionParser
@@ -185,7 +186,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
         val chapters = mutableListOf<SChapter>()
         for (i in 0 until episodes.length()) {
             val item = episodes.optJSONObject(i) ?: continue
-            val rawNum = item.optString("num").ifBlank { item.optString("number") }.trim()
+            val rawNum = item.optString("num").takeUnless { it.equals("null", true) }.orEmpty().ifBlank { item.optString("number") }.trim()
             val numVal = rawNum.toFloatOrNull() ?: item.optDouble("num", item.optDouble("number", -1.0)).toFloat()
             if (numVal < 0f) continue
             val urlNum = rawNum.ifBlank {
@@ -197,7 +198,7 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
                 .orEmpty()
             chapters += SChapter.create().apply {
                 url = "/watch/$slug/$urlNum"
-                name = title.ifBlank { "Episode $urlNum" }
+                name = EpisodeLabels.name(title, urlNum)
                 chapter_number = numVal
                 date_upload = parseIsoDate(dateText)
             }

@@ -1,5 +1,6 @@
 package app.xianstream.extension.all.mydonghua
 
+import app.xianstream.extension.common.EpisodeLabels
 import app.xianstream.extension.common.DailymotionHeaders
 import app.xianstream.extension.common.ArchiveMirrors
 import app.xianstream.extension.common.DailymotionParser
@@ -262,21 +263,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
             val key = relative(href)
             if (found.containsKey(key)) continue
 
-            val tail = html.substring(
-                match.range.last + 1,
-                minOf(html.length, match.range.last + 1200),
-            )
-            val name = firstGroup(tail, EPISODE_NAME)?.let(::cleanText)
-                ?.ifBlank { null }
-                ?: "Episode ${attr(tag, "data-ep").orEmpty()}"
-            val meta = firstGroup(tail, EPISODE_META)?.let(::cleanText).orEmpty()
-
-            found[key] = SChapter.create().apply {
-                url = key
-                this.name = name
-                chapter_number = chapterNumber(attr(tag, "data-ep").orEmpty(), meta, name)
-                date_upload = parseDate(meta)
-            }
+            found[key] = episodeCard(html, match, key)
         }
 
         // Fallback scan: recover any watch links for this series outside the
@@ -295,21 +282,7 @@ class MyDonghuaSource : HttpSource(), VideoSource {
                     ?.groupValues?.get(1).orEmpty()
                 if (epNumber.isBlank()) continue
 
-                val tail = html.substring(
-                    match.range.last + 1,
-                    minOf(html.length, match.range.last + 1200),
-                )
-                val name = firstGroup(tail, EPISODE_NAME)?.let(::cleanText)
-                    ?.ifBlank { null }
-                    ?: "Episode $epNumber"
-                val meta = firstGroup(tail, EPISODE_META)?.let(::cleanText).orEmpty()
-
-                found[key] = SChapter.create().apply {
-                    url = key
-                    this.name = name
-                    chapter_number = chapterNumber(attr(match.value, "data-ep").orEmpty(), epNumber, meta, name)
-                    date_upload = parseDate(meta)
-                }
+                found[key] = episodeCard(html, match, key)
             }
         }
 
@@ -540,12 +513,18 @@ class MyDonghuaSource : HttpSource(), VideoSource {
         else -> SManga.UNKNOWN
     }
 
-    private fun chapterNumber(vararg values: String): Float {
-        for (value in values) {
-            val number = NUMBER.find(value)?.groupValues?.get(1)?.toFloatOrNull()
-            if (number != null) return number
+    private fun episodeCard(html: String, match: MatchResult, key: String): SChapter {
+        val body = EpisodeLabels.linkBody(html, match.range.last + 1)
+        val title = firstGroup(body, EPISODE_NAME)?.let(::cleanText).orEmpty()
+        val meta = firstGroup(body, EPISODE_META)?.let(::cleanText).orEmpty()
+        val pathNumber = TRAILING_EPISODE_NUMBER.find(key.substringBefore("?"))?.groupValues?.get(1).orEmpty()
+        val number = EpisodeLabels.number(attr(match.value, "data-ep").orEmpty(), pathNumber, meta.ifBlank { title })
+        return SChapter.create().apply {
+            url = key
+            name = EpisodeLabels.name(title, number)
+            chapter_number = number.toFloatOrNull() ?: -1f
+            date_upload = parseDate(meta)
         }
-        return -1f
     }
 
     private fun parseDate(raw: String): Long {
@@ -625,7 +604,6 @@ class MyDonghuaSource : HttpSource(), VideoSource {
 
         private val NUMERIC_ENTITY = Regex("""&#(\d+);""")
         private val HEX_ENTITY = Regex("""&#[xX]([0-9a-fA-F]+);""")
-        private val NUMBER = Regex("""(\d+(?:\.\d+)?)""")
         private val DATE_TEXT = Regex("""[A-Z][a-z]+ \d{1,2}, \d{4}""")
         private val DATE_PATTERNS = listOf("MMMM d, yyyy", "MMM d, yyyy", "yyyy-MM-dd")
     }
