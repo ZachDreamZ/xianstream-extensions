@@ -61,6 +61,8 @@ only use APIs the stub/app actually provide.
 | MyDonghua | ✓ | WP REST `/wp-json/wp/v2/anime` + HTML archive/search | `.episode-card` lists | Dailymotion HLS + subs | Season posts render a window (latest 56); older numbers belong to earlier season posts |
 | Anime4i | ✓ | `/anime/`, `?order=update`, `/?s=` | same animestream parser | Dailymotion HLS + subs, mirror embeds | — |
 | AnimeKhor | ✓ | Series archive and search | Episode pages | Dailymotion HLS | Subtitle languages and resolutions vary |
+| Narul Donghua | ✓ | Series archive and search | Episode pages | Dailymotion HLS | Subtitle languages and resolutions vary |
+| AnimeXin | ✓ | Series archive and search | Episode pages | Dailymotion HLS | Subtitle languages and resolutions vary |
 | DonghuaFans | ✓ | Series archive and search | Episode pages | Dailymotion HLS | Captions may be auto-generated |
 | DonghuaKai | ✓ | JSON `/api/series`, `/api/home`, `?search=` | `/api/series/<slug>` episodes | `/api/watch/<slug>/<n>/token` → Dailymotion HLS + subs | Token sources vary per episode/server |
 | Mister Donghua | ✓ | `/anime/`, `?order=popular`/`update`, `/?s=` | same animestream parser | Dailymotion HLS + subs, `/v/N/` mirror embeds | `misterdonghua.in` is a player shell only — catalog is on `.com` |

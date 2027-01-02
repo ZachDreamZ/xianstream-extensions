@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: Narul Donghua",
+  "pkg": "app.xianstream.extension.all.naruldonghua",
+  "apk": "xianstream-all.naruldonghua-v2.0.1.apk",
+  "lang": "en",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "Narul Donghua",
+      "lang": "en",
+      "baseUrl": "https://naruldonghua.com",
+      "versionId": 1
+    }
+  ]
+}

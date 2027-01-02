@@ -26,6 +26,7 @@ dependencies {
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     compileOnly("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("org.json:json:20240303")
     // gradle.properties disables the default Kotlin stdlib so release APKs do not bundle it.
     testImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")

@@ -1,0 +1,17 @@
+{
+  "name": "XianStream: AnimeXin",
+  "pkg": "app.xianstream.extension.all.animexin",
+  "apk": "xianstream-all.animexin-v2.0.1.apk",
+  "lang": "en",
+  "code": 1,
+  "version": "2.0.1",
+  "nsfw": 0,
+  "sources": [
+    {
+      "name": "AnimeXin",
+      "lang": "en",
+      "baseUrl": "https://animexin.dev",
+      "versionId": 1
+    }
+  ]
+}

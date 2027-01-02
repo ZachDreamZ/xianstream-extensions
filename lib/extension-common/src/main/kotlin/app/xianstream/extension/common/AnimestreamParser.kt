@@ -76,14 +76,21 @@ object AnimestreamParser {
     private val DATE_TEXT = Regex("""[A-Z][a-z]+ \d{1,2}, \d{4}""")
     private val DATE_PATTERNS = listOf("MMMM d, yyyy", "MMM d, yyyy", "yyyy-MM-dd")
 
-    fun parseCards(html: String, baseUrl: String): List<ParsedCard> {
+    private val rootSeriesPath = Regex("""/[\p{L}\p{N}_%-]+/?""")
+    private val episodePath = Regex("""-(?:episode|ep)-\d""", RegexOption.IGNORE_CASE)
+
+    fun parseCards(html: String, baseUrl: String, rootSeriesCards: Boolean = false): List<ParsedCard> {
         val found = LinkedHashMap<String, ParsedCard>()
         for (match in ITEMPROP_URL_ANCHOR.findAll(html)) {
             val tag = match.value
             val href = HtmlText.attr(tag, "href") ?: continue
-            if (!href.contains("/anime/")) continue
             val title = HtmlText.attr(tag, "title") ?: continue
             val key = relative(href, baseUrl)
+            if (rootSeriesCards) {
+                // Series and individual episodes share the same URL depth on these sites.
+                if ("tip" !in HtmlText.attr(tag, "class").orEmpty().split(' ')) continue
+                if (!rootSeriesPath.matches(key) || episodePath.containsMatchIn(key) || key.trim('/') == "anime") continue
+            } else if (!href.contains("/anime/")) continue
             if (found.containsKey(key)) continue
             val tail = html.substring(
                 match.range.last + 1,

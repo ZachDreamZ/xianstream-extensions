@@ -26,6 +26,7 @@ abstract class AnimestreamSource : HttpSource(), VideoSource {
 
     override val lang: String = "en"
     override val supportsLatest: Boolean = true
+    protected open val rootSeriesCards: Boolean = false
 
     override suspend fun getPopularManga(page: Int): MangasPage = withContext(Dispatchers.IO) {
         val path = if (page <= 1) "$baseUrl/anime/" else "$baseUrl/anime/page/$page/"
@@ -134,7 +135,7 @@ abstract class AnimestreamSource : HttpSource(), VideoSource {
     }
 
     private fun parseCards(html: String): List<SManga> =
-        AnimestreamParser.parseCards(html, baseUrl).map { card ->
+        AnimestreamParser.parseCards(html, baseUrl, rootSeriesCards).map { card ->
             SManga.create().apply {
                 url = card.url
                 title = card.title
@@ -179,7 +180,10 @@ abstract class AnimestreamSource : HttpSource(), VideoSource {
 
     private fun resolveDailymotion(excluded: MutableSet<String>, accessId: String): List<Video> {
         val payload = try {
-            executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
+            executeText(
+                "https://www.dailymotion.com/player/metadata/video/$accessId",
+                DailymotionHeaders.metadata(headers),
+            )
         } catch (e: java.io.IOException) {
             if (e.message == "HTTP 404" || e.message == "HTTP 410") excluded += accessId
             throw e
@@ -199,17 +203,17 @@ abstract class AnimestreamSource : HttpSource(), VideoSource {
         }
     }
 
-    private fun executeText(url: String): String {
+    private fun executeText(url: String, requestHeaders: Headers = headers): String {
         val cleanUrl = url.trim().replace("\n", "").replace("\r", "")
         if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
             !cleanUrl.startsWith("https://", ignoreCase = true)
         ) {
             return ""
         }
-        val finalHeaders = if (headers["User-Agent"].isNullOrBlank()) {
-            headers.newBuilder().set("User-Agent", "XianStream/2.0 (Android)").build()
+        val finalHeaders = if (requestHeaders["User-Agent"].isNullOrBlank()) {
+            requestHeaders.newBuilder().set("User-Agent", "XianStream/2.0 (Android)").build()
         } else {
-            headers
+            requestHeaders
         }
         var lastError: Exception? = null
         val backoffs = longArrayOf(0L, 400L, 1_000L)

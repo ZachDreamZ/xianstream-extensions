@@ -34,6 +34,8 @@ ANTIBOT_MARKERS = (
 ANIMESTREAM_SITES = {
     "anime4i": "https://anime4i.com",
     "animekhor": "https://animekhor.org",
+    "naruldonghua": "https://naruldonghua.com",
+    "animexin": "https://animexin.dev",
     "donghuafans": "https://donghuafans.com",
     "donghuastream": "https://donghuastream.org",
     "lucifer-donghua": "https://luciferdonghua.in",
@@ -189,7 +191,16 @@ def probe_animestream(ext_id: str, base_url: str, ua: str) -> ProbeResult:
         anime_cards = []
         for tag in anchor_tags:
             m = re.search(r"""\bhref=["']([^"']+)["']""", tag, re.I)
-            if m and "/anime/" in m.group(1):
+            if not m:
+                continue
+            if ext_id in {"animexin", "naruldonghua"}:
+                path = m.group(1).removeprefix(base_url)
+                if not re.fullmatch(r"/[\w%-]+/?", path) or path.strip("/") == "anime":
+                    continue
+                if not re.search(r"""\bclass=["']tip["']""", tag) or re.search(r"-(episode|ep)-\d", path, re.I):
+                    continue
+                anime_cards.append(path)
+            elif "/anime/" in m.group(1):
                 anime_cards.append(m.group(1))
         if not anime_cards:
             return ProbeResult(ext_id, "WARN", int((time.monotonic() - t0) * 1000), f"HTTP {code}, 0 series cards matched")
@@ -211,6 +222,14 @@ def probe_animestream(ext_id: str, base_url: str, ua: str) -> ProbeResult:
         _, e_html = fetch_text(ep_url, ua)
         if looks_like_antibot(e_html):
             return ProbeResult(ext_id, "WARN", int((time.monotonic() - t0) * 1000), "episode page anti-bot challenge")
+        if ext_id in {"animexin", "naruldonghua"}:
+            for value in re.findall(r"""<option\b[^>]*\bvalue=["']([\w+/=]{32,})["']""", e_html, re.I):
+                try:
+                    decoded = base64.b64decode(value, validate=True).decode("utf-8", errors="replace")
+                except ValueError:
+                    continue
+                if "<iframe" in decoded.lower():
+                    e_html += "\n" + decoded
         dm_ids = DM_REGEX.findall(e_html)
         if dm_ids:
             stream_status, stream_detail = resolve_dailymotion_stream(dm_ids[0], ua)

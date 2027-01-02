@@ -6,6 +6,24 @@ import org.junit.Test
 
 class AnimestreamParserTest {
     @Test
+    fun rootSeriesCardsAreOptInAndExcludeEpisodesAndExternalLinks() {
+        val base = "https://animexin.dev"
+        val html = """
+            <a href="$base/wu-dong-qian-kun/" itemprop="url" title="Martial Universe" class="tip" rel="2393">
+            <a href="/1st-kiss/" itemprop="url" title="1st kiss" class="tip" rel="35149">
+            <a href="/1st-kiss-episode-16-english-sub/" itemprop="url" title="Episode 16" class="tip">
+            <a href="/news/" itemprop="url" title="News">
+            <a href="https://other.example/show/" itemprop="url" title="External" class="tip">
+            <a href="/anime/" itemprop="url" title="Archive" class="tip">
+        """.trimIndent()
+        assertEquals(
+            listOf("/wu-dong-qian-kun/", "/1st-kiss/"),
+            AnimestreamParser.parseCards(html, base, rootSeriesCards = true).map { it.url },
+        )
+        assertEquals(listOf("/anime/"), AnimestreamParser.parseCards(html, base).map { it.url })
+    }
+
+    @Test
     fun episodeLabelsRespectSourceFields() {
         assertEquals("25", EpisodeLabels.number("25 (Good Sub)(4K)+(Download Link)", "", ""))
         assertEquals("16", EpisodeLabels.number("16 [4K]", "", ""))

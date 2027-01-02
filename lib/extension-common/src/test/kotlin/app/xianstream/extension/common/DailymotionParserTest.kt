@@ -6,6 +6,25 @@ import org.junit.Test
 
 class DailymotionParserTest {
     @Test
+    fun signedStreamRefreshUsesPlayerHeadersWithoutLeakingSiteCredentials() {
+        val source = okhttp3.Headers.Builder()
+            .add("User-Agent", "Test Android")
+            .add("Referer", "https://example.org/")
+            .add("Cookie", "session=test")
+            .build()
+        val metadata = DailymotionHeaders.metadata(source)
+        val media = DailymotionHeaders.playback(source)
+        assertEquals("no-cache", metadata["Cache-Control"])
+        assertEquals(null, media["Cache-Control"])
+        for (headers in listOf(metadata, media)) {
+            assertEquals("Test Android", headers["User-Agent"])
+            assertEquals("https://www.dailymotion.com/", headers["Referer"])
+            assertEquals("https://www.dailymotion.com", headers["Origin"])
+            assertEquals(null, headers["Cookie"])
+        }
+    }
+
+    @Test
     fun archiveMirrorsRejectAdsCredentialsAndKnownDeadIds() {
         val ok = "https://ok.ru/videoembed/123"
         val dm = "https://geo.dailymotion.com/player.html?video=xdead1"

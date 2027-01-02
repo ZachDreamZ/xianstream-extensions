@@ -84,6 +84,8 @@ jobs:
             :extensions:mydonghua:assembleRelease \
             :extensions:anime4i:assembleRelease \
             :extensions:animekhor:assembleRelease \
+            :extensions:naruldonghua:assembleRelease \
+            :extensions:animexin:assembleRelease \
             :extensions:donghuafans:assembleRelease \
             :extensions:donghuakai:assembleRelease \
             :extensions:misterdonghua:assembleRelease \
