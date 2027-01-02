@@ -6,6 +6,18 @@ import org.junit.Test
 
 class DailymotionParserTest {
     @Test
+    fun archiveMirrorsRejectAdsCredentialsAndKnownDeadIds() {
+        val ok = "https://ok.ru/videoembed/123"
+        val dm = "https://geo.dailymotion.com/player.html?video=xdead1"
+        val urls = listOf(dm, "https://acceptable.a-ads.com/a", "https://ok.ru.evil.org/123",
+            "https://user@ok.ru/video", "http://ok.ru/video", ok, ok)
+        assertEquals(listOf(ok), ArchiveMirrors.select(urls, setOf("xdead1")))
+        assertEquals(listOf(ok, dm), ArchiveMirrors.select(urls, emptySet()))
+        assertTrue(ArchiveMirrors.deleted("""{"error":{"code":"DM002","message":"Content deleted."}}"""))
+        assertTrue(!ArchiveMirrors.deleted("""{"error":{"code":"DM403"}}"""))
+    }
+
+    @Test
     fun parseMetadataPrefersAutoHlsThenDescendingHeights() {
         val payload = checkNotNull(javaClass.classLoader!!.getResource("fixtures/dailymotion-metadata.json")).readText()
         val streams = DailymotionParser.parseMetadata(payload)

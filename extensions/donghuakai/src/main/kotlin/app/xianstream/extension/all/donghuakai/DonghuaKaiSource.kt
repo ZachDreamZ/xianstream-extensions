@@ -1,6 +1,7 @@
 package app.xianstream.extension.all.donghuakai
 
 import app.xianstream.extension.common.DailymotionHeaders
+import app.xianstream.extension.common.ArchiveMirrors
 import app.xianstream.extension.common.DailymotionParser
 import eu.kanade.tachiyomi.source.VideoSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -90,15 +91,17 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
         val number = segments.lastOrNull()?.substringBefore('?') ?: ""
 
         val videos = mutableListOf<Video>()
+        val excluded = mutableSetOf<String>()
         runCatching {
             val entries = KaiPlayer.entries(baseUrl, slug, number) { url, referer -> executeText(url, referer) }
             for (entry in entries) {
                 val accessId = entry.accessId ?: continue
-                runCatching { videos += resolveDailymotion(accessId, entry.prefix) }
+                runCatching { videos += resolveDailymotion(excluded, accessId, entry.prefix) }
             }
-            if (videos.isEmpty()) {
-                for (entry in entries) {
-                    val embedUrl = entry.embedUrl ?: continue
+            val backups = ArchiveMirrors.select(entries.mapNotNull { it.embedUrl }, excluded)
+            run {
+                for (embedUrl in backups) {
+                    val entry = entries.first { it.embedUrl == embedUrl }
                     val prefix = entry.prefix
                     val quality = when {
                         prefix.isBlank() -> "External Embed (WebView)"
@@ -233,12 +236,20 @@ class DonghuaKaiSource : HttpSource(), VideoSource {
 
     private fun dailymotionHeaders(): Headers = DailymotionHeaders.playback(headers)
 
-    private fun resolveDailymotion(accessId: String, prefix: String): List<Video> {
-        val payload = executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
+    private fun resolveDailymotion(excluded: MutableSet<String>, accessId: String, prefix: String): List<Video> {
+        val payload = try {
+            executeText("https://www.dailymotion.com/player/metadata/video/$accessId")
+        } catch (e: java.io.IOException) {
+            if (e.message == "HTTP 404" || e.message == "HTTP 410") excluded += accessId
+            throw e
+        }
+        if (ArchiveMirrors.deleted(payload) || DailymotionParser.parseMetadata(payload).isNotEmpty()) {
+            excluded += accessId
+        }
         val dmHeaders = dailymotionHeaders()
         return DailymotionParser.parseMetadata(payload, prefix).map { stream ->
             Video(
-                url = stream.url,
+                url = "https://www.dailymotion.com/embed/video/$accessId",
                 quality = stream.quality,
                 videoUrl = stream.url,
                 headers = dmHeaders,
